@@ -1,10 +1,12 @@
 name: keys-drift
 
-# Weekly: are the bundled GrapheneOS verified boot keys still the ones
+# Twice a week: are the bundled GrapheneOS verified boot keys still the ones
 # GrapheneOS publishes? On drift, open or update one issue with the diff.
+# Monday + Thursday because GitHub drops scheduled runs at times (the first
+# Monday run, 2026-11-23, never fired); a second slot caps a miss at 3-4 days.
 on:
   schedule:
-    - cron: "17 6 * * 1"
+    - cron: "17 6 * * 1,4"
   workflow_dispatch:
 
 permissions:
