@@ -65,6 +65,15 @@ added and removed keys. Run the same check locally with the Dart SDK alone:
 dart run tool/check_grapheneos_keys.dart   # exit 0 in sync, 1 drift, 2 error
 ```
 
+The same workflow compares the pinned Google root keys
+(`GOOGLE_ROOT_SPKI_SHA256` in `AttestationVerifier.java`) with the roots
+Google publishes at https://android.googleapis.com/attestation/root and opens
+"Google attestation roots changed upstream" on a difference:
+
+```sh
+dart run tool/check_google_roots.dart      # exit 0 match, 1 drift, 2 error
+```
+
 To refresh the list, verify the signature first. The signing key below is
 the GrapheneOS key pinned here; do not take it from the same server as the
 file:

@@ -1,5 +1,9 @@
 ## Unreleased
 
+- `tool/check_google_roots.dart`: the `keys-drift` workflow also compares the
+  pinned Google attestation root SPKIs (`AttestationVerifier.java`) with the
+  roots Google publishes and opens an issue on drift, so a new Google root
+  cannot silently turn `rootTrusted` false. No change to the package API.
 - `tool/check_grapheneos_keys.dart` and a weekly `keys-drift` workflow
   compare the bundled GrapheneOS keys with upstream `attestation.json` and
   open an issue on drift. No change to the package API.
