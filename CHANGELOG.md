@@ -1,5 +1,8 @@
 ## Unreleased
 
+- JVM unit tests for the Java side (`Der` parser and `AttestationVerifier`)
+  on a real Google-recorded attestation chain and hand-made malformed DER;
+  the CI `android` job runs them. No change to the package API.
 - `tool/check_google_roots.dart`: the `keys-drift` workflow also compares the
   pinned Google attestation root SPKIs (`AttestationVerifier.java`) with the
   roots Google publishes and opens an issue on drift, so a new Google root

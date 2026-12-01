@@ -36,3 +36,6 @@ jobs:
         run: flutter pub get
       - working-directory: example
         run: flutter build apk --debug
+      - name: JVM unit tests (Der, AttestationVerifier)
+        working-directory: example/android
+        run: ./gradlew :android_attestation:testDebugUnitTest --console=plain

@@ -1,0 +1,12 @@
+# pub uses this file instead of .gitignore in this directory: keep both lists.
+*.iml
+.gradle
+/local.properties
+/.idea/workspace.xml
+/.idea/libraries
+.DS_Store
+/build
+/captures
+.cxx
+# JVM unit tests and their fixtures (third-party certificates) stay in git only.
+/src/test
