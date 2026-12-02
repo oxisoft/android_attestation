@@ -49,6 +49,107 @@ enum VerifiedBootState {
   unknown,
 }
 
+/// One package named in an attestation's application id.
+@immutable
+class AttestationPackageInfo {
+  /// Creates a package entry.
+  const AttestationPackageInfo({required this.name, required this.version});
+
+  /// Package name, e.g. `io.oxisoft.habit`.
+  final String name;
+
+  /// The package's version code.
+  final int version;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AttestationPackageInfo &&
+      other.name == name &&
+      other.version == version;
+
+  @override
+  int get hashCode => Object.hash(name, version);
+
+  @override
+  String toString() => '$name ($version)';
+}
+
+/// Which app asked for the attested key (KeyMint tag 709,
+/// `attestationApplicationId`): its package name(s) and the SHA-256 digests
+/// of its signing certificates.
+///
+/// Compare it with your own package name and the SHA-256 fingerprint of the
+/// certificate you sign releases with (with Play App Signing: the app signing
+/// key shown in Play Console, not the upload key). On a server this tells
+/// you the attestation came from your genuine app and not from a repackaged
+/// copy. Several packages appear only for apps sharing a user id.
+///
+/// The OS keystore writes this field (it is in the software-enforced list),
+/// so it is as trustworthy as the OS: combine it with a locked bootloader and
+/// a verified or known self-signed boot state.
+@immutable
+class AttestationApplicationId {
+  /// Creates an application id.
+  const AttestationApplicationId({
+    this.packages = const <AttestationPackageInfo>[],
+    this.signatureDigests = const <String>[],
+  });
+
+  /// Builds it from the platform channel map; null when malformed.
+  static AttestationApplicationId? fromMap(Object? m) {
+    if (m is! Map<Object?, Object?>) return null;
+    final Object? p = m['packages'];
+    final Object? d = m['signatureDigests'];
+    if (p is! List<Object?> || d is! List<Object?>) return null;
+    final List<AttestationPackageInfo> packages = <AttestationPackageInfo>[];
+    for (final Object? e in p) {
+      if (e is! Map<Object?, Object?>) return null;
+      final Object? name = e['name'];
+      final Object? version = e['version'];
+      if (name is! String || version is! int) return null;
+      packages.add(AttestationPackageInfo(name: name, version: version));
+    }
+    final List<String> digests = <String>[];
+    for (final Object? e in d) {
+      if (e is! String) return null;
+      digests.add(e.toLowerCase());
+    }
+    return AttestationApplicationId(
+      packages: List<AttestationPackageInfo>.unmodifiable(packages),
+      signatureDigests: List<String>.unmodifiable(digests),
+    );
+  }
+
+  /// The package(s) of the app that created the key.
+  final List<AttestationPackageInfo> packages;
+
+  /// Lower-case hex SHA-256 digests of the app's signing certificates.
+  final List<String> signatureDigests;
+
+  /// True when [packageName] is among [packages] and every signing
+  /// certificate digest is one of [signingCertSha256] (hex, any case,
+  /// colons allowed as printed by `keytool`). An empty digest list never
+  /// matches.
+  bool matches({
+    required String packageName,
+    required Set<String> signingCertSha256,
+  }) {
+    if (!packages.any((AttestationPackageInfo p) => p.name == packageName)) {
+      return false;
+    }
+    if (signatureDigests.isEmpty) return false;
+    final Set<String> allowed = signingCertSha256.map(_normalizeHex).toSet();
+    return signatureDigests.every(allowed.contains);
+  }
+
+  static String _normalizeHex(String s) =>
+      s.replaceAll(':', '').replaceAll(' ', '').toLowerCase();
+
+  @override
+  String toString() =>
+      'AttestationApplicationId(packages: $packages, digests: $signatureDigests)';
+}
+
 /// Facts read from one attestation. Nothing here is a verdict on its own;
 /// check [isTrustworthy] before relying on any OS field.
 @immutable
@@ -68,6 +169,7 @@ class AttestationResult {
     this.strongBox = false,
     this.certificateSerials = const <String>[],
     this.certificateChain = const <Uint8List>[],
+    this.applicationId,
     this.error,
   });
 
@@ -96,6 +198,8 @@ class AttestationResult {
           (m['certificateChain'] as List<Object?>? ?? const <Object?>[])
               .whereType<Uint8List>()
               .toList(growable: false),
+      applicationId:
+          AttestationApplicationId.fromMap(m['attestationApplicationId']),
       error: m['error'] as String?,
     );
   }
@@ -114,7 +218,8 @@ class AttestationResult {
         attestationVersion = null,
         strongBox = false,
         certificateSerials = const <String>[],
-        certificateChain = const <Uint8List>[];
+        certificateChain = const <Uint8List>[],
+        applicationId = null;
 
   /// Every certificate is signed by the next one, the root by itself.
   final bool chainValid;
@@ -159,6 +264,11 @@ class AttestationResult {
   /// verify the attestation where the app cannot interfere.
   final List<Uint8List> certificateChain;
 
+  /// The app that created the attested key (package name(s) and signing
+  /// certificate digests), or null when the attestation does not carry it
+  /// or it was malformed. See [AttestationApplicationId] and [isOwnApp].
+  final AttestationApplicationId? applicationId;
+
   /// Why attestation failed or was incomplete, if it did.
   final String? error;
 
@@ -170,6 +280,19 @@ class AttestationResult {
       challengeMatches &&
       (attestationSecurityLevel == SecurityLevel.trustedEnvironment ||
           attestationSecurityLevel == SecurityLevel.strongBox);
+
+  /// Whether this result is [isTrustworthy] and was created by the app
+  /// [packageName] signed only with certificates in [signingCertSha256]
+  /// (SHA-256 hex, any case, colons allowed). Meant for a server checking
+  /// a chain sent by its app; see [AttestationApplicationId.matches].
+  bool isOwnApp({
+    required String packageName,
+    required Set<String> signingCertSha256,
+  }) =>
+      isTrustworthy &&
+      (applicationId?.matches(
+              packageName: packageName, signingCertSha256: signingCertSha256) ??
+          false);
 
   /// Whether this result proves an official GrapheneOS build on a locked
   /// device. [extraKeys] adds verified boot keys not yet in
@@ -195,7 +318,9 @@ class AttestationResult {
       'challengeMatches: $challengeMatches, '
       'level: ${attestationSecurityLevel.name}, '
       'boot: ${verifiedBootState.name}, locked: $deviceLocked, '
-      'bootKey: $verifiedBootKey, patch: $osPatchLevel, error: $error)';
+      'bootKey: $verifiedBootKey, patch: $osPatchLevel, '
+      'app: ${applicationId?.packages.map((AttestationPackageInfo p) => p.name).join(',')}, '
+      'error: $error)';
 
   static SecurityLevel _securityLevel(int? v) => switch (v) {
         0 => SecurityLevel.software,

@@ -1,5 +1,10 @@
 package io.oxisoft.android_attestation;
 
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.PublicKey;
 import java.security.cert.X509Certificate;
@@ -39,6 +44,7 @@ final class AttestationVerifier {
     private static final int TAG_ROOT_OF_TRUST = 704;
     private static final int TAG_OS_VERSION = 705;
     private static final int TAG_OS_PATCH_LEVEL = 706;
+    private static final int TAG_ATTESTATION_APPLICATION_ID = 709;
     private static final int TAG_VENDOR_PATCH_LEVEL = 718;
     private static final int TAG_BOOT_PATCH_LEVEL = 719;
 
@@ -116,6 +122,87 @@ final class AttestationVerifier {
                 default:
                     break;
             }
+        }
+
+        // attestationApplicationId is filled in by the OS keystore, so it is
+        // normally in the software-enforced list; prefer the hardware list if
+        // a KeyMint implementation ever puts it there.
+        Map<String, Object> appId = findApplicationId(hardware);
+        if (appId == null) appId = findApplicationId(f.get(6));
+        if (appId != null) out.put("attestationApplicationId", appId);
+    }
+
+    /** Looks for tag 709 in an AuthorizationList; null when absent or malformed. */
+    static Map<String, Object> findApplicationId(Der authorizationList) {
+        try {
+            for (Der item : authorizationList.children()) {
+                if (item.tagClass == Der.CLASS_CONTEXT && item.tag == TAG_ATTESTATION_APPLICATION_ID) {
+                    return parseApplicationId(item);
+                }
+            }
+        } catch (RuntimeException e) {
+            // A malformed list must not hide the fields already read.
+        }
+        return null;
+    }
+
+    /**
+     * Parses an explicitly tagged [709] element:
+     * <pre>
+     * OCTET STRING containing
+     *   AttestationApplicationId ::= SEQUENCE {
+     *     package_infos      SET OF AttestationPackageInfo,
+     *     signature_digests  SET OF OCTET_STRING }
+     *   AttestationPackageInfo ::= SEQUENCE {
+     *     package_name  OCTET_STRING,
+     *     version       INTEGER }
+     * </pre>
+     * Returns {@code {packages: [{name, version}], signatureDigests: [hex]}},
+     * or null when the content is malformed. Never throws.
+     */
+    static Map<String, Object> parseApplicationId(Der tagged) {
+        try {
+            Der octets = tagged.explicitInner();
+            if (!octets.is(Der.CLASS_UNIVERSAL, Der.TAG_OCTET_STRING)) return null;
+            Der seq = Der.parse(octets.value);
+            if (!seq.is(Der.CLASS_UNIVERSAL, Der.TAG_SEQUENCE) || !seq.constructed) return null;
+            List<Der> parts = seq.children();
+            if (parts.size() < 2) return null;
+            Der infos = parts.get(0);
+            Der digests = parts.get(1);
+            if (!infos.is(Der.CLASS_UNIVERSAL, Der.TAG_SET) || !infos.constructed) return null;
+            if (!digests.is(Der.CLASS_UNIVERSAL, Der.TAG_SET) || !digests.constructed) return null;
+
+            CharsetDecoder utf8 = StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT);
+            List<Map<String, Object>> packages = new ArrayList<>();
+            for (Der info : infos.children()) {
+                if (!info.is(Der.CLASS_UNIVERSAL, Der.TAG_SEQUENCE) || !info.constructed) return null;
+                List<Der> fields = info.children();
+                if (fields.size() < 2) return null;
+                Der name = fields.get(0);
+                Der version = fields.get(1);
+                if (!name.is(Der.CLASS_UNIVERSAL, Der.TAG_OCTET_STRING)) return null;
+                if (!version.is(Der.CLASS_UNIVERSAL, Der.TAG_INTEGER)) return null;
+                Map<String, Object> p = new HashMap<>();
+                p.put("name", utf8.decode(ByteBuffer.wrap(name.value)).toString());
+                p.put("version", version.asBigInteger().longValueExact());
+                packages.add(p);
+            }
+
+            List<String> digestHex = new ArrayList<>();
+            for (Der d : digests.children()) {
+                if (!d.is(Der.CLASS_UNIVERSAL, Der.TAG_OCTET_STRING)) return null;
+                digestHex.add(hex(d.value));
+            }
+
+            Map<String, Object> out = new HashMap<>();
+            out.put("packages", packages);
+            out.put("signatureDigests", digestHex);
+            return out;
+        } catch (RuntimeException | CharacterCodingException e) {
+            return null;
         }
     }
 

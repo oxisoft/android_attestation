@@ -149,4 +149,119 @@ void main() {
       expect(k, matches(RegExp(r'^[0-9a-f]{64}$')));
     }
   });
+
+  group('attestationApplicationId', () {
+    const String digest =
+        '301AA3CB081134501C45F1422ABC66C24224FD5DED5FDC8F17E697176FD866AA';
+    final String digestLower = digest.toLowerCase();
+    Map<String, Object?> appId({
+      List<Object?>? packages,
+      List<Object?>? digests,
+    }) =>
+        <String, Object?>{
+          'packages': packages ??
+              <Object?>[
+                <Object?, Object?>{'name': 'io.oxisoft.habit', 'version': 42},
+              ],
+          'signatureDigests': digests ?? <Object?>[digest],
+        };
+    AttestationResult withAppId(Object? a, {int level = 1}) =>
+        AttestationResult.fromMap(<Object?, Object?>{
+          ..._report(level: level),
+          'attestationApplicationId': a,
+        });
+
+    test('is parsed from the platform map', () {
+      final AttestationApplicationId? a = withAppId(appId()).applicationId;
+      expect(a, isNotNull);
+      expect(a!.packages, <AttestationPackageInfo>[
+        const AttestationPackageInfo(name: 'io.oxisoft.habit', version: 42),
+      ]);
+      expect(a.signatureDigests, <String>[digestLower]);
+    });
+
+    test('lists are immutable', () {
+      final AttestationApplicationId a = withAppId(appId()).applicationId!;
+      expect(() => a.packages.add(a.packages.first), throwsUnsupportedError);
+      expect(() => a.signatureDigests.clear(), throwsUnsupportedError);
+    });
+
+    test('is null when absent or malformed', () {
+      expect(AttestationResult.fromMap(_report()).applicationId, isNull);
+      for (final Object? bad in <Object?>[
+        'nope',
+        <Object?, Object?>{'packages': <Object?>[]},
+        appId(packages: <Object?>['io.oxisoft.habit']),
+        appId(packages: <Object?>[
+          <Object?, Object?>{'name': 'x', 'version': '1'},
+        ]),
+        appId(packages: <Object?>[
+          <Object?, Object?>{'version': 1},
+        ]),
+        appId(digests: <Object?>[1]),
+      ]) {
+        expect(withAppId(bad).applicationId, isNull, reason: '$bad');
+      }
+    });
+
+    test('isOwnApp matches package and every signer, any hex case', () {
+      final AttestationResult r = withAppId(appId());
+      expect(
+          r.isOwnApp(
+              packageName: 'io.oxisoft.habit',
+              signingCertSha256: <String>{digestLower}),
+          isTrue);
+      // keytool prints upper case with colons.
+      final String colons = RegExp('..')
+          .allMatches(digest)
+          .map((Match m) => m.group(0))
+          .join(':');
+      expect(
+          r.isOwnApp(
+              packageName: 'io.oxisoft.habit',
+              signingCertSha256: <String>{colons, 'aa' * 32}),
+          isTrue);
+    });
+
+    test('isOwnApp rejects another package, signer or extra signer', () {
+      expect(
+          withAppId(appId()).isOwnApp(
+              packageName: 'io.oxisoft.other',
+              signingCertSha256: <String>{digest}),
+          isFalse);
+      expect(
+          withAppId(appId()).isOwnApp(
+              packageName: 'io.oxisoft.habit',
+              signingCertSha256: <String>{'aa' * 32}),
+          isFalse);
+      expect(
+          withAppId(appId(digests: <Object?>[digest, 'bb' * 32])).isOwnApp(
+              packageName: 'io.oxisoft.habit',
+              signingCertSha256: <String>{digest}),
+          isFalse);
+      expect(
+          withAppId(appId(digests: <Object?>[])).isOwnApp(
+              packageName: 'io.oxisoft.habit',
+              signingCertSha256: <String>{digest}),
+          isFalse);
+    });
+
+    test('isOwnApp needs a trustworthy result and an application id', () {
+      expect(
+          withAppId(appId(), level: 0).isOwnApp(
+              packageName: 'io.oxisoft.habit',
+              signingCertSha256: <String>{digest}),
+          isFalse);
+      expect(
+          AttestationResult.fromMap(_report()).isOwnApp(
+              packageName: 'io.oxisoft.habit',
+              signingCertSha256: <String>{digest}),
+          isFalse);
+      expect(
+          const AttestationResult.unavailable('x').isOwnApp(
+              packageName: 'io.oxisoft.habit',
+              signingCertSha256: <String>{digest}),
+          isFalse);
+    });
+  });
 }

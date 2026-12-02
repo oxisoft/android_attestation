@@ -84,6 +84,125 @@ class AttestationVerifierTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void realChainApplicationId() throws Exception {
+        // Recorded from a system app with a shared UID, so 13 packages share one signer.
+        Map<String, Object> r = AttestationVerifier.evaluate(googleChain(), CHALLENGE);
+        Map<String, Object> app = (Map<String, Object>) r.get("attestationApplicationId");
+        assertNotNull(app);
+        List<Map<String, Object>> packages = (List<Map<String, Object>>) app.get("packages");
+        assertEquals(13, packages.size());
+        assertEquals("android", packages.get(0).get("name"));
+        assertEquals(29L, packages.get(0).get("version"));
+        assertEquals("com.google.android.hiddenmenu", packages.get(11).get("name"));
+        assertEquals(1L, packages.get(11).get("version"));
+        assertEquals("com.android.providers.settings", packages.get(12).get("name"));
+        assertEquals(Collections.singletonList("301aa3cb081134501c45f1422abc66c24224fd5ded5fdc8f17e697176fd866aa"),
+                app.get("signatureDigests"));
+    }
+
+    // --- hand-made tag 709 content ---
+
+    private static byte[] tlv(int tag, byte[]... parts) {
+        int len = 0;
+        for (byte[] p : parts) len += p.length;
+        byte[] lenBytes = len < 0x80 ? new byte[] {(byte) len}
+                : len < 0x100 ? new byte[] {(byte) 0x81, (byte) len}
+                : new byte[] {(byte) 0x82, (byte) (len >> 8), (byte) len};
+        byte[] out = new byte[1 + lenBytes.length + len];
+        out[0] = (byte) tag;
+        System.arraycopy(lenBytes, 0, out, 1, lenBytes.length);
+        int p = 1 + lenBytes.length;
+        for (byte[] x : parts) {
+            System.arraycopy(x, 0, out, p, x.length);
+            p += x.length;
+        }
+        return out;
+    }
+
+    private static byte[] octets(byte[] v) { return tlv(0x04, v); }
+    private static byte[] seq(byte[]... c) { return tlv(0x30, c); }
+    private static byte[] set(byte[]... c) { return tlv(0x31, c); }
+    private static byte[] integer(int v) { return tlv(0x02, new byte[] {(byte) v}); }
+
+    /** [709] EXPLICIT (context, constructed, high tag 709 = 0x85 0x45). */
+    private static Der tag709(byte[] inner) {
+        byte[] len = inner.length < 0x80 ? new byte[] {(byte) inner.length}
+                : new byte[] {(byte) 0x82, (byte) (inner.length >> 8), (byte) inner.length};
+        byte[] out = new byte[3 + len.length + inner.length];
+        out[0] = (byte) 0xbf;
+        out[1] = (byte) 0x85;
+        out[2] = 0x45;
+        System.arraycopy(len, 0, out, 3, len.length);
+        System.arraycopy(inner, 0, out, 3 + len.length, inner.length);
+        return Der.parse(out);
+    }
+
+    private static final byte[] DIGEST = new byte[32];
+    static { for (int i = 0; i < 32; i++) DIGEST[i] = (byte) i; }
+
+    private static byte[] goodAppId() {
+        return seq(
+                set(seq(octets("io.oxisoft.habit".getBytes(StandardCharsets.UTF_8)), integer(42))),
+                set(octets(DIGEST)));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void handMadeApplicationIdParses() {
+        Map<String, Object> app = AttestationVerifier.parseApplicationId(tag709(octets(goodAppId())));
+        assertNotNull(app);
+        List<Map<String, Object>> packages = (List<Map<String, Object>>) app.get("packages");
+        assertEquals(1, packages.size());
+        assertEquals("io.oxisoft.habit", packages.get(0).get("name"));
+        assertEquals(42L, packages.get(0).get("version"));
+        assertEquals(Collections.singletonList(AttestationVerifier.hex(DIGEST)), app.get("signatureDigests"));
+    }
+
+    @Test
+    void malformedApplicationIdIsAbsentNotAnException() {
+        byte[] name = octets("io.oxisoft.habit".getBytes(StandardCharsets.UTF_8));
+        List<byte[]> bad = Arrays.asList(
+                // not wrapped in an OCTET STRING
+                goodAppId(),
+                // OCTET STRING holding garbage
+                octets(new byte[] {0x30, 0x7f, 0x01}),
+                // OCTET STRING holding an INTEGER instead of a SEQUENCE
+                octets(integer(1)),
+                // only one SET
+                octets(seq(set(seq(name, integer(1))))),
+                // package info without version
+                octets(seq(set(seq(name)), set(octets(DIGEST)))),
+                // version is an OCTET STRING
+                octets(seq(set(seq(name, octets(new byte[] {1}))), set(octets(DIGEST)))),
+                // empty INTEGER
+                octets(seq(set(seq(name, tlv(0x02))), set(octets(DIGEST)))),
+                // version larger than a long (2^64)
+                octets(seq(set(seq(name, tlv(0x02, new byte[] {1, 0, 0, 0, 0, 0, 0, 0, 0}))), set(octets(DIGEST)))),
+                // digest is an INTEGER
+                octets(seq(set(seq(name, integer(1))), set(integer(5)))),
+                // package name not valid UTF-8
+                octets(seq(set(seq(octets(new byte[] {(byte) 0xc3, 0x28}), integer(1))), set(octets(DIGEST)))),
+                // SETs swapped for SEQUENCEs
+                octets(seq(seq(seq(name, integer(1))), seq(octets(DIGEST)))));
+        for (int i = 0; i < bad.size(); i++) {
+            assertNull(AttestationVerifier.parseApplicationId(tag709(bad.get(i))), "case " + i);
+        }
+    }
+
+    @Test
+    void applicationIdLookupSkipsMalformedListAndMissingTag() {
+        // A list with other tags only: absent.
+        Der list = Der.parse(seq(tlv(0xa1, set(integer(2)))));
+        assertNull(AttestationVerifier.findApplicationId(list));
+        // A list whose [709] wraps something malformed: absent, no exception.
+        byte[] t = new byte[] {(byte) 0xbf, (byte) 0x85, 0x45, 0x03, 0x02, 0x01, 0x01};
+        assertNull(AttestationVerifier.findApplicationId(Der.parse(seq(t))));
+        // A primitive element where a list is expected: absent.
+        assertNull(AttestationVerifier.findApplicationId(Der.parse(integer(1))));
+    }
+
+    @Test
     void wrongOrMissingChallengeDoesNotMatch() throws Exception {
         assertEquals(false, AttestationVerifier.evaluate(googleChain(), "abd".getBytes()).get("challengeMatches"));
         assertEquals(false, AttestationVerifier.evaluate(googleChain(), null).get("challengeMatches"));

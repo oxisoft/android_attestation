@@ -54,6 +54,33 @@ hardware can no longer vouch for what is running.
 New devices: pass keys this version does not know yet with
 `isGrapheneOS(extraVerifiedBootKeys: {...})`.
 
+## Which app made the key
+
+`AttestationResult.applicationId` carries the attestation's
+`attestationApplicationId` (KeyMint tag 709): the package name(s) of the app
+that created the key and the SHA-256 digests of its signing certificates. A
+server that receives `certificateChain` from your app uses it to confirm the
+chain came from your genuine app, not a repackaged copy:
+
+```dart
+final bool ok = r.isOwnApp(
+  packageName: 'com.example.app',
+  // SHA-256 of the certificate the installed APK is signed with. With Play
+  // App Signing that is the app signing key in Play Console, not the upload
+  // key. Colons and upper case (keytool output) are fine.
+  signingCertSha256: {'AB:CD:...'},
+);
+```
+
+`isOwnApp` requires `isTrustworthy`, the package among `applicationId.packages`
+and every signing digest in your set. `applicationId` is `null` when the
+attestation has no tag 709 or its content is malformed. Apps sharing a user id
+list several packages.
+
+The OS keystore, not the secure hardware, fills in this field, so it is only
+as honest as the booted OS: rely on it together with a locked bootloader and
+a verified (or known self-signed) boot state.
+
 ## GrapheneOS keys
 
 The bundled list (`lib/src/grapheneos_keys.dart`) is checked against

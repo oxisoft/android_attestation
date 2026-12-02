@@ -1,5 +1,12 @@
 ## Unreleased
 
+- New: `AttestationResult.applicationId` (`AttestationApplicationId`) with
+  the package name(s), version codes and signing certificate SHA-256 digests
+  from the attestation's `attestationApplicationId` (KeyMint tag 709), and
+  `AttestationResult.isOwnApp(packageName:, signingCertSha256:)` to check a
+  chain came from your own app. Malformed tag 709 content leaves the field
+  `null`. Existing fields unchanged. API addition: next release is 0.2.0.
+
 - JVM unit tests for the Java side (`Der` parser and `AttestationVerifier`)
   on a real Google-recorded attestation chain and hand-made malformed DER;
   the CI `android` job runs them. No change to the package API.
