@@ -1,3 +1,10 @@
+## Unreleased
+
+- Example app shows the attested app (package names, version codes,
+  signing certificate SHA-256 digests from `applicationId`) and the
+  `isOwnApp()` result for its own package and a pasted certificate digest.
+  Example only, no change to the package API.
+
 ## 0.2.0 (2026-12-02)
 
 - New: `AttestationResult.applicationId` (`AttestationApplicationId`) with
