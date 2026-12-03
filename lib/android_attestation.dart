@@ -165,6 +165,9 @@ class AttestationResult {
     this.deviceLocked = false,
     this.osVersion,
     this.osPatchLevel,
+    this.vendorPatchLevel,
+    this.bootPatchLevel,
+    this.verifiedBootHash,
     this.attestationVersion,
     this.strongBox = false,
     this.certificateSerials = const <String>[],
@@ -187,6 +190,11 @@ class AttestationResult {
       deviceLocked: m['deviceLocked'] == true,
       osVersion: asInt(m['osVersion']),
       osPatchLevel: asInt(m['osPatchLevel']),
+      vendorPatchLevel: asInt(m['vendorPatchLevel']),
+      bootPatchLevel: asInt(m['bootPatchLevel']),
+      verifiedBootHash: m['verifiedBootHash'] is String
+          ? (m['verifiedBootHash'] as String).toLowerCase()
+          : null,
       attestationVersion: asInt(m['attestationVersion']),
       strongBox: m['strongBox'] == true,
       certificateSerials:
@@ -215,6 +223,9 @@ class AttestationResult {
         deviceLocked = false,
         osVersion = null,
         osPatchLevel = null,
+        vendorPatchLevel = null,
+        bootPatchLevel = null,
+        verifiedBootHash = null,
         attestationVersion = null,
         strongBox = false,
         certificateSerials = const <String>[],
@@ -248,6 +259,21 @@ class AttestationResult {
 
   /// OS security patch level as YYYYMM, e.g. 202610.
   final int? osPatchLevel;
+
+  /// Vendor image security patch level (KeyMint tag 718), YYYYMMDD by the
+  /// spec (e.g. 20261005); some devices report YYYYMM. Null when not
+  /// attested. Covers the vendor partition (drivers, HALs), which
+  /// [osPatchLevel] says nothing about.
+  final int? vendorPatchLevel;
+
+  /// Boot image (kernel) security patch level (KeyMint tag 719), YYYYMMDD by
+  /// the spec; some devices report YYYYMM. Null when not attested.
+  final int? bootPatchLevel;
+
+  /// Lower-case hex digest of the verified boot data (root of trust field
+  /// `verifiedBootHash`, attestation version 3+): identifies the exact
+  /// booted OS build. Null when not reported.
+  final String? verifiedBootHash;
 
   /// Attestation format version (KeyMint 100+ / Keymaster 1-4).
   final int? attestationVersion;
@@ -294,6 +320,41 @@ class AttestationResult {
               packageName: packageName, signingCertSha256: signingCertSha256) ??
           false);
 
+  /// Whether this result is [isTrustworthy] and every attested patch level
+  /// is at least the month of [cutoff] (its day is ignored).
+  ///
+  /// [osPatchLevel] must be present. [vendorPatchLevel] and [bootPatchLevel]
+  /// are checked when the attestation carries them and skipped when it does
+  /// not (older Keymaster versions omit them); pass
+  /// `requireVendorAndBoot: true` to treat a missing one as not patched.
+  /// Both are compared by year and month, whether reported as YYYYMMDD or
+  /// YYYYMM.
+  bool isPatchedSince(DateTime cutoff, {bool requireVendorAndBoot = false}) {
+    if (!isTrustworthy) return false;
+    final int want = cutoff.year * 100 + cutoff.month;
+    final int? os = _yearMonth(osPatchLevel);
+    if (os == null || os < want) return false;
+    for (final int? level in <int?>[vendorPatchLevel, bootPatchLevel]) {
+      final int? ym = _yearMonth(level);
+      if (ym == null) {
+        if (requireVendorAndBoot) return false;
+        continue;
+      }
+      if (ym < want) return false;
+    }
+    return true;
+  }
+
+  /// YYYYMMDD or YYYYMM as YYYYMM; null for absent or implausible values.
+  static int? _yearMonth(int? v) {
+    if (v == null) return null;
+    final int ym = v >= 10000000 ? v ~/ 100 : v;
+    if (ym < 100000 || ym > 999999) return null;
+    final int month = ym % 100;
+    if (month < 1 || month > 12) return null;
+    return ym;
+  }
+
   /// Whether this result proves an official GrapheneOS build on a locked
   /// device. [extraKeys] adds verified boot keys not yet in
   /// [grapheneOSVerifiedBootKeys]; [revokedSerials] rejects chains that
@@ -318,7 +379,9 @@ class AttestationResult {
       'challengeMatches: $challengeMatches, '
       'level: ${attestationSecurityLevel.name}, '
       'boot: ${verifiedBootState.name}, locked: $deviceLocked, '
-      'bootKey: $verifiedBootKey, patch: $osPatchLevel, '
+      'bootKey: $verifiedBootKey, bootHash: $verifiedBootHash, '
+      'patch: $osPatchLevel, vendorPatch: $vendorPatchLevel, '
+      'bootPatch: $bootPatchLevel, '
       'app: ${applicationId?.packages.map((AttestationPackageInfo p) => p.name).join(',')}, '
       'error: $error)';
 

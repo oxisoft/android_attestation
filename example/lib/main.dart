@@ -102,6 +102,12 @@ class _AttestationPageState extends State<AttestationPage> {
         'device': grapheneOSVerifiedBootKeys[r.verifiedBootKey],
         'osVersion': r.osVersion,
         'osPatchLevel': r.osPatchLevel,
+        'vendorPatchLevel': r.vendorPatchLevel,
+        'bootPatchLevel': r.bootPatchLevel,
+        'verifiedBootHash': r.verifiedBootHash,
+        'patchedLast90Days': r.isPatchedSince(
+          DateTime.now().subtract(const Duration(days: 90)),
+        ),
         'attestationVersion': r.attestationVersion,
         'applicationId': _applicationId(r),
         'isOwnApp': _isOwnApp(r),
