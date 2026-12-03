@@ -1,4 +1,4 @@
-## Unreleased
+## 0.3.0 (2026-12-03)
 
 - New: `AttestationResult.vendorPatchLevel` (tag 718), `bootPatchLevel`
   (tag 719) and `verifiedBootHash` (root of trust), which the Java side
