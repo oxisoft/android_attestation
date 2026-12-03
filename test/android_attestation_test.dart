@@ -264,4 +264,105 @@ void main() {
           isFalse);
     });
   });
+
+  group('patch levels and boot hash', () {
+    AttestationResult r(Map<String, Object?> extra, {int level = 1}) =>
+        AttestationResult.fromMap(
+            <String, Object?>{..._report(level: level), ...extra});
+
+    test('are parsed when present, boot hash lower-cased', () {
+      final AttestationResult res = r(<String, Object?>{
+        'vendorPatchLevel': 20261005,
+        'bootPatchLevel': 20261001,
+        'verifiedBootHash': 'ABCDEF01',
+      });
+      expect(res.vendorPatchLevel, 20261005);
+      expect(res.bootPatchLevel, 20261001);
+      expect(res.verifiedBootHash, 'abcdef01');
+      expect(res.toString(), contains('vendorPatch: 20261005'));
+      expect(res.toString(), contains('bootHash: abcdef01'));
+    });
+
+    test('are null when absent or of the wrong type', () {
+      final AttestationResult absent = r(const <String, Object?>{});
+      expect(absent.vendorPatchLevel, isNull);
+      expect(absent.bootPatchLevel, isNull);
+      expect(absent.verifiedBootHash, isNull);
+      final AttestationResult wrong = r(<String, Object?>{
+        'vendorPatchLevel': '20261005',
+        'bootPatchLevel': 2026.1,
+        'verifiedBootHash': 42,
+      });
+      expect(wrong.vendorPatchLevel, isNull);
+      expect(wrong.bootPatchLevel, isNull);
+      expect(wrong.verifiedBootHash, isNull);
+    });
+
+    test('are null on an unavailable result', () {
+      const AttestationResult u = AttestationResult.unavailable('x');
+      expect(u.vendorPatchLevel, isNull);
+      expect(u.bootPatchLevel, isNull);
+      expect(u.verifiedBootHash, isNull);
+      expect(u.isPatchedSince(DateTime(2000)), isFalse);
+    });
+
+    test('isPatchedSince compares year and month of every level', () {
+      // _report has osPatchLevel 202610.
+      final AttestationResult full = r(<String, Object?>{
+        'vendorPatchLevel': 20261005,
+        'bootPatchLevel': 202610,
+      });
+      expect(full.isPatchedSince(DateTime(2026, 10, 31)), isTrue);
+      expect(full.isPatchedSince(DateTime(2026, 9)), isTrue);
+      expect(full.isPatchedSince(DateTime(2026, 11)), isFalse);
+
+      final AttestationResult oldVendor = r(<String, Object?>{
+        'vendorPatchLevel': 20260805,
+        'bootPatchLevel': 20261005,
+      });
+      expect(oldVendor.isPatchedSince(DateTime(2026, 8)), isTrue);
+      expect(oldVendor.isPatchedSince(DateTime(2026, 9)), isFalse);
+
+      final AttestationResult oldBoot = r(<String, Object?>{
+        'vendorPatchLevel': 20261005,
+        'bootPatchLevel': 20260701,
+      });
+      expect(oldBoot.isPatchedSince(DateTime(2026, 9)), isFalse);
+    });
+
+    test('isPatchedSince skips absent vendor/boot unless required', () {
+      final AttestationResult osOnly = r(const <String, Object?>{});
+      expect(osOnly.isPatchedSince(DateTime(2026, 10)), isTrue);
+      expect(
+          osOnly.isPatchedSince(DateTime(2026, 10), requireVendorAndBoot: true),
+          isFalse);
+      final AttestationResult both = r(<String, Object?>{
+        'vendorPatchLevel': 20261005,
+        'bootPatchLevel': 20261005,
+      });
+      expect(
+          both.isPatchedSince(DateTime(2026, 10), requireVendorAndBoot: true),
+          isTrue);
+    });
+
+    test(
+        'isPatchedSince is false without an OS level, on garbage or when '
+        'not trustworthy', () {
+      final Map<String, Object?> noOs = _report()..remove('osPatchLevel');
+      expect(AttestationResult.fromMap(noOs).isPatchedSince(DateTime(2000)),
+          isFalse);
+      expect(
+          r(<String, Object?>{'vendorPatchLevel': 20261305})
+              .isPatchedSince(DateTime(2026)),
+          isTrue,
+          reason: 'an implausible vendor level counts as absent');
+      expect(
+          r(<String, Object?>{'vendorPatchLevel': 20261305})
+              .isPatchedSince(DateTime(2026), requireVendorAndBoot: true),
+          isFalse);
+      expect(
+          r(const <String, Object?>{}, level: 0).isPatchedSince(DateTime(2000)),
+          isFalse);
+    });
+  });
 }

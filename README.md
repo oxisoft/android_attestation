@@ -30,6 +30,25 @@ if (r.isTrustworthy) {
 }
 ```
 
+## Patch level
+
+`osPatchLevel` (YYYYMM) only covers the Android system image. The attestation
+also carries `vendorPatchLevel` (vendor partition: drivers, HALs) and
+`bootPatchLevel` (kernel), YYYYMMDD by the spec, YYYYMM on some devices, and
+`verifiedBootHash`, the digest of the booted OS build. Older Keymaster
+versions leave them `null`.
+
+```dart
+// Trustworthy, and OS, vendor and boot images patched in the last 90 days.
+final bool fresh = r.isPatchedSince(
+  DateTime.now().subtract(const Duration(days: 90)),
+);
+```
+
+`isPatchedSince` requires `isTrustworthy` and an `osPatchLevel`, and compares
+year and month only. A missing vendor or boot level is skipped; pass
+`requireVendorAndBoot: true` to count it as unpatched.
+
 `attest()` takes about 50 ms to a few seconds depending on the hardware. Run it
 once and cache the answer rather than calling it on every screen.
 

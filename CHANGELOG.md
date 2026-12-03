@@ -1,5 +1,11 @@
 ## Unreleased
 
+- New: `AttestationResult.vendorPatchLevel` (tag 718), `bootPatchLevel`
+  (tag 719) and `verifiedBootHash` (root of trust), which the Java side
+  already read but the Dart result dropped, and
+  `AttestationResult.isPatchedSince(cutoff, requireVendorAndBoot:)` to check
+  OS, vendor and boot patch freshness at once. The example app shows them.
+  API addition.
 - Example app shows the attested app (package names, version codes,
   signing certificate SHA-256 digests from `applicationId`) and the
   `isOwnApp()` result for its own package and a pasted certificate digest.
