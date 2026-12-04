@@ -53,11 +53,18 @@ public class AndroidAttestationPlugin implements FlutterPlugin, MethodChannel.Me
         }
         Boolean sb = call.argument("preferStrongBox");
         final boolean preferStrongBox = sb == null || sb;
+        final byte[] challenge;
+        try {
+            challenge = AttestationVerifier.pickChallenge(call.argument("challenge"), new SecureRandom());
+        } catch (IllegalArgumentException e) {
+            result.error("attestation_failed", e.getMessage(), null);
+            return;
+        }
         // Key generation takes from ~50 ms (TEE) to over a second (StrongBox):
         // never on the platform thread.
         executor.execute(() -> {
             try {
-                Map<String, Object> r = attest(preferStrongBox);
+                Map<String, Object> r = attest(preferStrongBox, challenge);
                 main.post(() -> result.success(r));
             } catch (Throwable t) {
                 main.post(() -> result.error("attestation_failed", t.toString(), null));
@@ -65,11 +72,9 @@ public class AndroidAttestationPlugin implements FlutterPlugin, MethodChannel.Me
         });
     }
 
-    private static Map<String, Object> attest(boolean preferStrongBox) throws Exception {
+    private static Map<String, Object> attest(boolean preferStrongBox, byte[] challenge) throws Exception {
         Map<String, Object> out = new HashMap<>();
         out.put("sdkInt", Build.VERSION.SDK_INT);
-        byte[] challenge = new byte[32];
-        new SecureRandom().nextBytes(challenge);
 
         KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
         ks.load(null);

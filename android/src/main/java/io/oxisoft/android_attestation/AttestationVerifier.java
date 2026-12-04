@@ -48,7 +48,35 @@ final class AttestationVerifier {
     private static final int TAG_VENDOR_PATCH_LEVEL = 718;
     private static final int TAG_BOOT_PATCH_LEVEL = 719;
 
+    static final int MIN_CHALLENGE_LENGTH = 1;
+    static final int MAX_CHALLENGE_LENGTH = 128;
+    static final int RANDOM_CHALLENGE_LENGTH = 32;
+
     private AttestationVerifier() {}
+
+    /**
+     * The attestation challenge to use: the caller's bytes when given (a
+     * server nonce, so the server can rule out a replayed chain), else
+     * {@link #RANDOM_CHALLENGE_LENGTH} random bytes.
+     *
+     * @throws IllegalArgumentException when {@code given} is not a byte[] of
+     *     {@link #MIN_CHALLENGE_LENGTH}..{@link #MAX_CHALLENGE_LENGTH} bytes
+     */
+    static byte[] pickChallenge(Object given, java.util.Random random) {
+        if (given == null) {
+            byte[] c = new byte[RANDOM_CHALLENGE_LENGTH];
+            random.nextBytes(c);
+            return c;
+        }
+        if (!(given instanceof byte[])) {
+            throw new IllegalArgumentException("challenge must be bytes");
+        }
+        byte[] c = (byte[]) given;
+        if (c.length < MIN_CHALLENGE_LENGTH || c.length > MAX_CHALLENGE_LENGTH) {
+            throw new IllegalArgumentException("challenge length");
+        }
+        return c.clone();
+    }
 
     static Map<String, Object> evaluate(List<X509Certificate> chain, byte[] expectedChallenge) {
         Map<String, Object> out = new HashMap<>();

@@ -209,6 +209,38 @@ class AttestationVerifierTest {
     }
 
     @Test
+    void callerChallengeIsUsedAndMatchedAgainst() throws Exception {
+        // A server nonce passed in is used as is: the recorded chain was made
+        // with "abc", so it matches that nonce and no other.
+        byte[] used = AttestationVerifier.pickChallenge(CHALLENGE.clone(), new java.util.Random(1));
+        assertTrue(java.util.Arrays.equals(CHALLENGE, used));
+        assertEquals(true, AttestationVerifier.evaluate(googleChain(), used).get("challengeMatches"));
+        byte[] other = AttestationVerifier.pickChallenge("abd".getBytes(StandardCharsets.US_ASCII), new java.util.Random(1));
+        assertEquals(false, AttestationVerifier.evaluate(googleChain(), other).get("challengeMatches"));
+    }
+
+    @Test
+    void noChallengeGivesRandom32Bytes() {
+        byte[] a = AttestationVerifier.pickChallenge(null, new java.util.Random(1));
+        byte[] b = AttestationVerifier.pickChallenge(null, new java.util.Random(2));
+        assertEquals(32, a.length);
+        assertFalse(java.util.Arrays.equals(a, b));
+    }
+
+    @Test
+    void challengeLengthAndTypeAreChecked() {
+        assertEquals(1, AttestationVerifier.pickChallenge(new byte[1], new java.util.Random()).length);
+        assertEquals(128, AttestationVerifier.pickChallenge(new byte[128], new java.util.Random()).length);
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> AttestationVerifier.pickChallenge(new byte[0], new java.util.Random()));
+        assertEquals("challenge length", e.getMessage());
+        assertThrows(IllegalArgumentException.class,
+                () -> AttestationVerifier.pickChallenge(new byte[129], new java.util.Random()));
+        assertThrows(IllegalArgumentException.class,
+                () -> AttestationVerifier.pickChallenge("abc", new java.util.Random()));
+    }
+
+    @Test
     void tamperedLeafSignatureBreaksChain() throws Exception {
         byte[] leaf = resource("/google_ec_tee/cert0.der");
         // The signature BIT STRING is the last element: flip a byte inside it.
