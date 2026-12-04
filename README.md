@@ -190,6 +190,29 @@ challenge:
    - optionally, the app id (tag 709) names your package and signing
      certificate, and the patch levels are recent enough.
 
+A tested reference for step 3 lives in this repo (not in the pub.dev
+package): [`server/go`](server/go), Go standard library only. It does the
+first three checks and returns the rest as facts for your policy:
+
+```go
+import "github.com/oxisoft/android_attestation/server/go/attest"
+
+r, err := attest.Verify(chain, attest.Options{ // chain: [][]byte DER, leaf first
+	Challenge:      nonce,          // the nonce you issued, then forget it
+	RevokedSerials: revokedSerials, // attest.RevokedSerialsFromStatus(statusJSON)
+})
+if err != nil || !r.OK() { // OK: signatures, Google root, challenge, not revoked
+	return errRejected
+}
+if r.AttestationSecurityLevel == attest.Software || r.DeviceLocked == nil || !*r.DeviceLocked {
+	return errRejected
+}
+```
+
+`server/go/cmd/verifychain` prints the same result as JSON for a chain on
+disk (DER, PEM or base64 lines), handy to check a chain copied from the
+example app.
+
 Without `challenge`, `attest()` uses its own random 32 bytes, which is fine
 for on-device checks but gives a server nothing to compare against.
 `attest()` returns `error: 'challenge length'` without generating a key when

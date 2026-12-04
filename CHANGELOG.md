@@ -1,3 +1,10 @@
+## Unreleased
+
+- Repo tooling, no package change: `server/go`, a reference server-side
+  verifier in Go (standard library only) for the chain `attest(challenge:)`
+  returns, plus the `verifychain` CLI. Tested in CI on the same recorded
+  Google chain as the Java side. Not part of the pub.dev package.
+
 ## 0.4.0 (2026-12-04)
 
 - New: `AndroidAttestation.attest(challenge:)` takes a caller-supplied

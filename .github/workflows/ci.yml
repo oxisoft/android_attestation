@@ -39,3 +39,18 @@ jobs:
       - name: JVM unit tests (Der, AttestationVerifier)
         working-directory: example/android
         run: ./gradlew :android_attestation:testDebugUnitTest --console=plain
+
+  server-go:
+    # Reference server verifier (server/go), tested on the same fixtures.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server/go
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test -v ./...
