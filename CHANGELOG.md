@@ -1,4 +1,4 @@
-## Unreleased
+## 0.4.0 (2026-12-04)
 
 - New: `AndroidAttestation.attest(challenge:)` takes a caller-supplied
   challenge (1 to 128 bytes) instead of the random one, so a server can
