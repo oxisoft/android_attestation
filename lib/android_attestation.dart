@@ -414,18 +414,48 @@ abstract final class AndroidAttestation {
       debugIsAndroid ??
       (!kIsWeb && defaultTargetPlatform == TargetPlatform.android);
 
+  /// Shortest attestation challenge [attest] accepts, in bytes.
+  static const int minChallengeLength = 1;
+
+  /// Longest attestation challenge [attest] accepts, in bytes (the Android
+  /// keystore limit).
+  static const int maxChallengeLength = 128;
+
   /// Generates a throwaway hardware key with a fresh challenge and returns
   /// what its attestation certificate says. Takes 50 ms to a few seconds
   /// (StrongBox is slower than the TEE); the key is deleted afterwards.
-  static Future<AttestationResult> attest(
-      {bool preferStrongBox = false}) async {
+  ///
+  /// [challenge] puts the caller's bytes into the attestation certificate
+  /// instead of a random 32-byte value. Use it for server-side
+  /// verification: the server issues a one-time nonce, the app passes it
+  /// here and sends [AttestationResult.certificateChain] back, and the
+  /// server checks the certificate carries exactly that nonce, so an old
+  /// chain cannot be replayed. It must be [minChallengeLength] to
+  /// [maxChallengeLength] bytes long; otherwise the result is
+  /// unavailable with the error `challenge length` and nothing is
+  /// generated. [AttestationResult.challengeMatches] is checked against
+  /// whichever challenge was used.
+  static Future<AttestationResult> attest({
+    bool preferStrongBox = false,
+    Uint8List? challenge,
+  }) async {
     if (!_isAndroid) {
       return const AttestationResult.unavailable('not Android');
     }
+    if (challenge != null &&
+        (challenge.length < minChallengeLength ||
+            challenge.length > maxChallengeLength)) {
+      return const AttestationResult.unavailable('challenge length');
+    }
     try {
-      final Map<Object?, Object?>? m = await _channel
-          .invokeMapMethod<Object?, Object?>(
-              'attest', <String, Object?>{'preferStrongBox': preferStrongBox});
+      final Map<Object?, Object?>? m =
+          await _channel.invokeMapMethod<Object?, Object?>(
+        'attest',
+        <String, Object?>{
+          'preferStrongBox': preferStrongBox,
+          if (challenge != null) 'challenge': challenge,
+        },
+      );
       if (m == null) {
         return const AttestationResult.unavailable('no result');
       }

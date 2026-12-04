@@ -59,7 +59,8 @@ once and cache the answer rather than calling it on every screen.
 - every certificate in the chain is signed by the next, the root by itself;
 - the root key is one of Google's hardware attestation roots (pinned by
   public key);
-- the certificate carries the random challenge of this call (no replay);
+- the certificate carries the challenge of this call (random, or the one you
+  passed in `attest(challenge:)`; no replay);
 - the key lives in the TEE or StrongBox, not in software.
 
 `isGrapheneOS()` adds: verified boot state is *self-signed*, the bootloader is
@@ -155,6 +156,44 @@ the same way they could skip a paywall. That makes it a good fit for things
 like unlocking features for GrapheneOS users, and not a server-side security
 boundary. For that, send `AttestationResult.certificateChain` to your server
 and verify it there.
+
+## Verify on your server
+
+A chain checked only on the device can be faked by a patched app, and a chain
+sent to a server can be replayed from another (or an earlier, unlocked)
+device unless the server knows it is fresh. Let the server pick the
+challenge:
+
+1. The server issues a random one-time nonce (16 to 32 bytes is plenty; 1 to
+   128 bytes are accepted) and remembers it for a short time.
+2. The app attests with that nonce and sends the chain back:
+
+   ```dart
+   final AttestationResult r = await AndroidAttestation.attest(
+     challenge: nonceFromServer, // Uint8List
+   );
+   await sendToServer(r.certificateChain); // DER bytes, leaf first
+   ```
+
+3. The server, not the app, decides. It checks that:
+   - each certificate is signed by the next and the root key is one of
+     Google's attestation roots
+     ([android.googleapis.com/attestation/root](https://android.googleapis.com/attestation/root));
+   - the leaf's key description (OID 1.3.6.1.4.1.11129.2.1.17) carries an
+     `attestationChallenge` equal to the nonce it issued, then forgets the
+     nonce so it cannot be used twice;
+   - no serial in the chain is on Google's
+     [revocation list](https://android.googleapis.com/attestation/status);
+   - the security level is TEE or StrongBox, the bootloader is locked, and
+     the boot state and verified boot key are ones it accepts (for
+     GrapheneOS: self-signed plus a key from `grapheneOSVerifiedBootKeys`);
+   - optionally, the app id (tag 709) names your package and signing
+     certificate, and the patch levels are recent enough.
+
+Without `challenge`, `attest()` uses its own random 32 bytes, which is fine
+for on-device checks but gives a server nothing to compare against.
+`attest()` returns `error: 'challenge length'` without generating a key when
+the challenge is empty or longer than 128 bytes.
 
 ## Example
 

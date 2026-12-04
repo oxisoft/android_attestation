@@ -1,3 +1,12 @@
+## Unreleased
+
+- New: `AndroidAttestation.attest(challenge:)` takes a caller-supplied
+  challenge (1 to 128 bytes) instead of the random one, so a server can
+  issue a one-time nonce and check the returned `certificateChain` carries
+  it (no replay). A bad length returns `error: 'challenge length'` without
+  generating a key. README section "Verify on your server". Optional
+  parameter, no API break.
+
 ## 0.3.0 (2026-12-03)
 
 - New: `AttestationResult.vendorPatchLevel` (tag 718), `bootPatchLevel`

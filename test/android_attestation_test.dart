@@ -115,6 +115,53 @@ void main() {
       expect(await AndroidAttestation.isGrapheneOS(), isTrue);
     });
 
+    test('forwards a caller challenge as bytes', () async {
+      Object? args;
+      answer((MethodCall c) {
+        args = c.arguments;
+        return _report();
+      });
+      final Uint8List nonce = Uint8List.fromList(<int>[9, 8, 7, 6]);
+      final AttestationResult res =
+          await AndroidAttestation.attest(challenge: nonce);
+      expect(args, <String, Object?>{
+        'preferStrongBox': false,
+        'challenge': nonce,
+      });
+      expect(res.challengeMatches, isTrue);
+      expect(res.isTrustworthy, isTrue);
+    });
+
+    test('accepts 1 and 128 byte challenges', () async {
+      int calls = 0;
+      answer((MethodCall c) {
+        calls++;
+        return _report();
+      });
+      for (final int n in <int>[1, 128]) {
+        final AttestationResult res =
+            await AndroidAttestation.attest(challenge: Uint8List(n));
+        expect(res.error, isNull, reason: '$n bytes');
+      }
+      expect(calls, 2);
+    });
+
+    test('rejects an empty or too long challenge without a platform call',
+        () async {
+      bool called = false;
+      answer((MethodCall c) {
+        called = true;
+        return _report();
+      });
+      for (final int n in <int>[0, 129]) {
+        final AttestationResult res =
+            await AndroidAttestation.attest(challenge: Uint8List(n));
+        expect(res.error, 'challenge length', reason: '$n bytes');
+        expect(res.isTrustworthy, isFalse);
+      }
+      expect(called, isFalse);
+    });
+
     test('platform errors become false, never exceptions', () async {
       answer((MethodCall c) =>
           throw PlatformException(code: 'attestation_failed', message: 'x'));
