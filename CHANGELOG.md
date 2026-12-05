@@ -10,6 +10,7 @@
   `attest.GrapheneOSPolicy()` with a Go copy of the GrapheneOS boot keys
   generated from the Dart list (a test keeps them equal). `verifychain`
   gained `-policy grapheneos`, `-package` and `-cert`.
+- Example app only, no package change: Kotlin Gradle plugin 2.4.21 -> 2.5.0.
 
 ## 0.4.0 (2026-12-04)
 
