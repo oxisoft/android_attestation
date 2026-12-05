@@ -192,7 +192,7 @@ challenge:
 
 A tested reference for step 3 lives in this repo (not in the pub.dev
 package): [`server/go`](server/go), Go standard library only. It does the
-first three checks and returns the rest as facts for your policy:
+first three checks, and `Check` applies your policy to the rest:
 
 ```go
 import "github.com/oxisoft/android_attestation/server/go/attest"
@@ -201,17 +201,28 @@ r, err := attest.Verify(chain, attest.Options{ // chain: [][]byte DER, leaf firs
 	Challenge:      nonce,          // the nonce you issued, then forget it
 	RevokedSerials: revokedSerials, // attest.RevokedSerialsFromStatus(statusJSON)
 })
-if err != nil || !r.OK() { // OK: signatures, Google root, challenge, not revoked
-	return errRejected
+if err != nil {
+	return err
 }
-if r.AttestationSecurityLevel == attest.Software || r.DeviceLocked == nil || !*r.DeviceLocked {
-	return errRejected
+p := attest.GrapheneOSPolicy() // TEE/StrongBox, locked, SelfSigned, GrapheneOS boot key
+p.PackageName = "com.example.app"
+p.SigningCertSHA256 = []string{"AB:CD:..."} // keytool -list -v
+p.MinOSPatch = 202510                       // YYYYMM
+if v := r.Check(p); len(v) != 0 {           // also covers signatures, root, challenge, revocation
+	return fmt.Errorf("rejected: %v", v) // e.g. [bootloader not locked]
 }
 ```
 
+`attest.Policy{}` with your own fields covers stock Android too (for example
+`MinSecurityLevel: attest.TrustedEnvironment, RequireLocked: true,
+AllowedBootStates: []int64{attest.Verified}`). The Go copy of
+`grapheneOSVerifiedBootKeys` is generated from the Dart list and a test keeps
+the two equal.
+
 `server/go/cmd/verifychain` prints the same result as JSON for a chain on
 disk (DER, PEM or base64 lines), handy to check a chain copied from the
-example app.
+example app; `-policy grapheneos`, `-package` and `-cert` add the policy
+violations.
 
 Without `challenge`, `attest()` uses its own random 32 bytes, which is fine
 for on-device checks but gives a server nothing to compare against.

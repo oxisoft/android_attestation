@@ -6,7 +6,7 @@
 // Verify reports facts; Result.OK covers the checks every server needs
 // (signatures, Google root, challenge, revocation). Policy on top of that
 // (security level, locked bootloader, boot state and key, app id, patch
-// levels) stays with the caller.
+// levels) is Result.Check with a Policy; GrapheneOSPolicy is a preset.
 //
 // Certificate validity dates are not checked, same as the Java side: Google's
 // roots and batch certificates outlive their notAfter in the field, and the

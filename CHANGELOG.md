@@ -4,6 +4,12 @@
   verifier in Go (standard library only) for the chain `attest(challenge:)`
   returns, plus the `verifychain` CLI. Tested in CI on the same recorded
   Google chain as the Java side. Not part of the pub.dev package.
+- Repo tooling, no package change: `server/go` policy check,
+  `Result.Check(attest.Policy{...})` (security level, locked bootloader,
+  boot state and key, app id, patch levels) with readable violations, and
+  `attest.GrapheneOSPolicy()` with a Go copy of the GrapheneOS boot keys
+  generated from the Dart list (a test keeps them equal). `verifychain`
+  gained `-policy grapheneos`, `-package` and `-cert`.
 
 ## 0.4.0 (2026-12-04)
 

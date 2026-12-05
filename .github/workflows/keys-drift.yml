@@ -21,6 +21,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dart-lang/setup-dart@v1
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: Go copy (server/go) matches the Dart list
+        working-directory: server/go
+        run: go test -run TestGrapheneOSKeysMatchDart ./attest
       - name: Compare bundled keys with upstream
         id: check
         run: |

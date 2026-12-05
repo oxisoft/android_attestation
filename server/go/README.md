@@ -22,10 +22,44 @@ go get github.com/oxisoft/android_attestation/server/go/attest
   [status list](https://android.googleapis.com/attestation/status)).
 
 `Result.OK()` is true when all four pass. Everything else is reported as
-facts for your own policy, read from the hardware-enforced list only:
-security levels, `DeviceLocked`, `VerifiedBootState`, `VerifiedBootKey`,
-`VerifiedBootHash`, OS/vendor/boot patch levels and the app id (tag 709:
-package names, versions, signing certificate digests).
+facts, read from the hardware-enforced list only: security levels,
+`DeviceLocked`, `VerifiedBootState`, `VerifiedBootKey`, `VerifiedBootHash`,
+OS/vendor/boot patch levels and the app id (tag 709: package names,
+versions, signing certificate digests).
+
+## Policy
+
+`r.Check(policy)` returns every rule the result breaks as readable strings
+(empty = accepted), including the four `OK()` checks, so it is a complete
+verdict on its own. `r.Enforce(policy)` is the same as one error wrapping
+`attest.ErrPolicy`. The zero `Policy` only asks for `OK()`; each field adds
+a check:
+
+- `MinSecurityLevel`: lowest accepted attestation security level
+  (`attest.Software`, `TrustedEnvironment`, `StrongBox`);
+- `RequireLocked`: bootloader must be reported locked;
+- `AllowedBootStates`: accepted `VerifiedBootState` values (empty = any);
+- `AllowedVerifiedBootKeys`: accepted boot keys, SHA-256 hex, any case,
+  colons allowed (empty = any);
+- `PackageName` + `SigningCertSHA256`: the package must be in the app id
+  and every signing certificate digest of the app must be listed (same rule
+  as `AttestationApplicationId.matches` in Dart; an app id without digests
+  fails);
+- `MinOSPatch`, `MinVendorPatch`, `MinBootPatch`: cutoffs as YYYYMM or
+  YYYYMMDD, compared by year and month like `isPatchedSince`; a missing OS
+  level fails, missing vendor/boot levels are skipped unless
+  `RequireVendorAndBootPatch`.
+
+`attest.GrapheneOSPolicy()` is the preset behind the Dart `isGrapheneOS`:
+TEE or StrongBox, locked, `SelfSigned`, and a key from
+`attest.GrapheneOSVerifiedBootKeys`. Each call returns a fresh value; add
+app id or patch fields to it, or append keys of devices newer than this
+copy. `r.GrapheneOSDevice()` names the device for a known key.
+
+`grapheneos_keys.go` is generated from `lib/src/grapheneos_keys.dart`
+(`go generate ./...`); `TestGrapheneOSKeysMatchDart` fails when the two
+differ, and the keys-drift workflow watches the Dart list against
+grapheneos.org.
 
 Not checked, on purpose (same as the Java side): certificate validity
 dates. Google's roots and batch certificates are used past their notAfter
@@ -40,7 +74,10 @@ go run ./cmd/verifychain -challenge abc \
 
 Files may hold DER, PEM blocks or base64 lines (one certificate per line).
 `-challenge-hex` takes the nonce as hex, `-status` a saved revocation list.
-Prints JSON; exit 0 when `ok`, 1 when a check failed, 2 on bad input.
+`-policy grapheneos`, `-package <name>` and `-cert <sha256>` (repeatable or
+comma-separated) add `violations` to the output; `ok` then also needs them
+empty. The JSON carries `grapheneosDevice` when the boot key is a known
+GrapheneOS key. Exit 0 when `ok`, 1 when a check failed, 2 on bad input.
 
 ## Tests
 
@@ -49,4 +86,7 @@ Prints JSON; exit 0 when `ok`, 1 when a check failed, 2 on bad input.
 valid chain, pinned root, TEE, unlocked, Unverified, patch 2019-07, app id;
 wrong challenge, self-made root, tampered leaf, reordered/truncated chain,
 revoked serial, and every truncation of the key description (error, never a
-panic).
+panic). Policy tests: the Google chain fails `GrapheneOSPolicy` (unlocked,
+Unverified, zero key) and passes a permissive policy, patch cutoffs on both
+sides of 2019-07, package and certificate mismatch, and Go vs Dart key list
+equality.
