@@ -192,7 +192,8 @@ challenge:
 
 A tested reference for step 3 lives in this repo (not in the pub.dev
 package): [`server/go`](server/go), Go standard library only. It does the
-first three checks, and `Check` applies your policy to the rest:
+first three checks, and `Check` applies your policy to the rest
+(`go get github.com/oxisoft/android_attestation/server/go/attest@v0.1.0`):
 
 ```go
 import "github.com/oxisoft/android_attestation/server/go/attest"
