@@ -10,6 +10,9 @@
   `attest.GrapheneOSPolicy()` with a Go copy of the GrapheneOS boot keys
   generated from the Dart list (a test keeps them equal). `verifychain`
   gained `-policy grapheneos`, `-package` and `-cert`.
+- Repo tooling, no package change: the Go module is released as
+  `server/go/v0.1.0` (`go get .../server/go/attest@v0.1.0`), versioned
+  with its own `server/go/vX.Y.Z` tags, independent of pub.dev releases.
 - Example app only, no package change: Kotlin Gradle plugin 2.4.21 -> 2.5.0.
 
 ## 0.4.0 (2026-12-04)

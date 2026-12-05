@@ -6,8 +6,11 @@ Reference implementation of step 3 of "Verify on your server" in the main
 library only (`crypto/x509`, `encoding/asn1`), MIT like the rest of the repo.
 
 ```
-go get github.com/oxisoft/android_attestation/server/go/attest
+go get github.com/oxisoft/android_attestation/server/go/attest@v0.1.0
 ```
+
+Requires Go 1.22 or newer. API docs:
+[pkg.go.dev](https://pkg.go.dev/github.com/oxisoft/android_attestation/server/go/attest).
 
 `attest.Verify(chain, opts)` checks:
 
@@ -78,6 +81,15 @@ Files may hold DER, PEM blocks or base64 lines (one certificate per line).
 comma-separated) add `violations` to the output; `ok` then also needs them
 empty. The JSON carries `grapheneosDevice` when the boot key is a known
 GrapheneOS key. Exit 0 when `ok`, 1 when a check failed, 2 on bad input.
+
+## Releases
+
+The Go module is versioned on its own, with tags `server/go/vX.Y.Z` (the
+prefix Go needs for a module in a subdirectory). They are independent of
+the pub.dev package tags `vX.Y.Z`, and the publish workflow only fires on
+those, so a Go tag never publishes to pub.dev. Go changes are listed in
+the repo [CHANGELOG](../../CHANGELOG.md) and on the GitHub release of each
+`server/go/v*` tag.
 
 ## Tests
 
