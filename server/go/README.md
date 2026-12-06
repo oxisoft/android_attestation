@@ -6,7 +6,7 @@ Reference implementation of step 3 of "Verify on your server" in the main
 library only (`crypto/x509`, `encoding/asn1`), MIT like the rest of the repo.
 
 ```
-go get github.com/oxisoft/android_attestation/server/go/attest@v0.2.0
+go get github.com/oxisoft/android_attestation/server/go/attest@v0.3.0
 ```
 
 Requires Go 1.22 or newer. API docs:
