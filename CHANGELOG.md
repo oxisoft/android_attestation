@@ -19,7 +19,8 @@
   `attest.RevocationCache` keeps it in memory, refreshes it after the
   response's max-age, serves the last good list for a bounded time when a
   refresh fails, then returns an error so the server chooses to fail closed
-  or open. `verifychain -fetch-status` uses the live list.
+  or open. `verifychain -fetch-status` uses the live list. Released as
+  `server/go/v0.2.0` (`go get .../server/go/attest@v0.2.0`).
 
 ## 0.4.0 (2026-12-04)
 
