@@ -14,6 +14,12 @@
   `server/go/v0.1.0` (`go get .../server/go/attest@v0.1.0`), versioned
   with its own `server/go/vX.Y.Z` tags, independent of pub.dev releases.
 - Example app only, no package change: Kotlin Gradle plugin 2.4.21 -> 2.5.0.
+- Repo tooling, no package change: `server/go` fetches Google's revocation
+  list itself. `attest.FetchRevokedSerials` downloads it once;
+  `attest.RevocationCache` keeps it in memory, refreshes it after the
+  response's max-age, serves the last good list for a bounded time when a
+  refresh fails, then returns an error so the server chooses to fail closed
+  or open. `verifychain -fetch-status` uses the live list.
 
 ## 0.4.0 (2026-12-04)
 

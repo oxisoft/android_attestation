@@ -7,7 +7,8 @@
 //
 // Each file holds one DER certificate, PEM blocks, or base64 lines (one
 // certificate per line); certificates are taken leaf first in the order given.
-// -status takes a saved copy of https://android.googleapis.com/attestation/status.
+// -status takes a saved copy of https://android.googleapis.com/attestation/status,
+// -fetch-status downloads the live list instead.
 //
 // With -policy grapheneos, -package or -cert the result also holds
 // "violations" (attest.Result.Check) and ok is false unless it is empty:
@@ -18,6 +19,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -26,6 +28,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/oxisoft/android_attestation/server/go/attest"
 )
@@ -34,12 +37,13 @@ func main() {
 	challenge := flag.String("challenge", "", "expected challenge as a UTF-8 string")
 	challengeHex := flag.String("challenge-hex", "", "expected challenge as hex")
 	status := flag.String("status", "", "Google revocation list JSON file")
+	fetchStatus := flag.Bool("fetch-status", false, "download Google's live revocation list ("+attest.GoogleStatusURL+")")
 	policy := flag.String("policy", "", "policy preset: grapheneos (TEE/StrongBox, locked, SelfSigned, GrapheneOS boot key)")
 	pkg := flag.String("package", "", "require this package in the attested app id")
 	var certs stringList
 	flag.Var(&certs, "cert", "allowed signing certificate SHA-256 (hex, colons ok); repeat or comma-separate")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: verifychain [-challenge s | -challenge-hex h] [-status file] [-policy grapheneos] [-package name] [-cert sha256]... cert-file...")
+		fmt.Fprintln(os.Stderr, "usage: verifychain [-challenge s | -challenge-hex h] [-status file | -fetch-status] [-policy grapheneos] [-package name] [-cert sha256]... cert-file...")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -73,6 +77,18 @@ func main() {
 			fail("challenge-hex: %v", err)
 		}
 		opts.Challenge = b
+	}
+	if *status != "" && *fetchStatus {
+		fail("use -status or -fetch-status, not both")
+	}
+	if *fetchStatus {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		s, err := attest.FetchRevokedSerials(ctx, nil, "")
+		cancel()
+		if err != nil {
+			fail("fetch-status: %v", err)
+		}
+		opts.RevokedSerials = s
 	}
 	if *status != "" {
 		b, err := os.ReadFile(*status)

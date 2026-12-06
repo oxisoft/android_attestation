@@ -21,8 +21,8 @@ Requires Go 1.22 or newer. API docs:
 - the key description's `attestationChallenge` equals `Options.Challenge`
   (constant-time compare; an empty challenge never matches);
 - no serial in the chain is in `Options.RevokedSerials`
-  (`attest.RevokedSerialsFromStatus` reads Google's
-  [status list](https://android.googleapis.com/attestation/status)).
+  (Google's [status list](https://android.googleapis.com/attestation/status),
+  see [Revocation](#revocation)).
 
 `Result.OK()` is true when all four pass. Everything else is reported as
 facts, read from the hardware-enforced list only: security levels,
@@ -68,6 +68,34 @@ Not checked, on purpose (same as the Java side): certificate validity
 dates. Google's roots and batch certificates are used past their notAfter
 in the field; the one-time challenge is what proves freshness.
 
+## Revocation
+
+Leaked attestation keys are how attestation gets faked, so check Google's
+revocation list on every verification. `attest.RevocationCache` fetches it,
+keeps it in memory and refreshes it after the response's `Cache-Control`
+max-age (Google sends 24 h), clamped to `MinTTL`..`MaxTTL`. Safe for
+concurrent use; one cache per process is enough.
+
+```go
+var revocations = &attest.RevocationCache{} // Google's URL, http.DefaultClient
+
+func check(ctx context.Context, chain [][]byte, nonce []byte) (*attest.Result, error) {
+	serials, err := revocations.Serials(ctx)
+	if err != nil {
+		return nil, err // fail closed: no current list, no verdict
+	}
+	return attest.Verify(chain, attest.Options{Challenge: nonce, RevokedSerials: serials})
+}
+```
+
+When a refresh fails, the last good list is served for up to `MaxStale`
+(default 24 h) past its expiry, with failed refreshes retried at most every
+`RetryInterval` (default 1 min). After that, and before the first successful
+fetch, `Serials` returns an error: you choose to reject (fail closed) or to
+verify without revocation (fail open). `Refresh(ctx)` fetches at once, e.g.
+at startup. For a one-off check `attest.FetchRevokedSerials(ctx, client, "")`
+downloads the list; `attest.RevokedSerialsFromStatus` parses a saved copy.
+
 ## CLI
 
 ```
@@ -76,7 +104,8 @@ go run ./cmd/verifychain -challenge abc \
 ```
 
 Files may hold DER, PEM blocks or base64 lines (one certificate per line).
-`-challenge-hex` takes the nonce as hex, `-status` a saved revocation list.
+`-challenge-hex` takes the nonce as hex, `-status` a saved revocation list,
+`-fetch-status` downloads the live one.
 `-policy grapheneos`, `-package <name>` and `-cert <sha256>` (repeatable or
 comma-separated) add `violations` to the output; `ok` then also needs them
 empty. The JSON carries `grapheneosDevice` when the boot key is a known
