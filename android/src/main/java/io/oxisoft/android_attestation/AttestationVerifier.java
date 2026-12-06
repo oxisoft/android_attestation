@@ -47,6 +47,7 @@ final class AttestationVerifier {
     private static final int TAG_ATTESTATION_APPLICATION_ID = 709;
     private static final int TAG_VENDOR_PATCH_LEVEL = 718;
     private static final int TAG_BOOT_PATCH_LEVEL = 719;
+    private static final int TAG_MODULE_HASH = 724;
 
     static final int MIN_CHALLENGE_LENGTH = 1;
     static final int MAX_CHALLENGE_LENGTH = 128;
@@ -158,6 +159,32 @@ final class AttestationVerifier {
         Map<String, Object> appId = findApplicationId(hardware);
         if (appId == null) appId = findApplicationId(f.get(6));
         if (appId != null) out.put("attestationApplicationId", appId);
+
+        // moduleHash (KeyMint 4.0, attestation version 400+) is a SHA-256 over
+        // the APEX module list; the keystore writes it in the software list.
+        String moduleHash = findModuleHash(hardware);
+        if (moduleHash == null) moduleHash = findModuleHash(f.get(6));
+        if (moduleHash != null) out.put("moduleHash", moduleHash);
+    }
+
+    /**
+     * Looks for tag 724 ({@code [724] EXPLICIT OCTET STRING}) in an
+     * AuthorizationList and returns its bytes as lowercase hex; null when
+     * absent or malformed. Never throws.
+     */
+    static String findModuleHash(Der authorizationList) {
+        try {
+            for (Der item : authorizationList.children()) {
+                if (item.tagClass == Der.CLASS_CONTEXT && item.tag == TAG_MODULE_HASH) {
+                    Der octets = item.explicitInner();
+                    if (!octets.is(Der.CLASS_UNIVERSAL, Der.TAG_OCTET_STRING)) return null;
+                    return hex(octets.value);
+                }
+            }
+        } catch (RuntimeException e) {
+            // A malformed list must not hide the fields already read.
+        }
+        return null;
     }
 
     /** Looks for tag 709 in an AuthorizationList; null when absent or malformed. */

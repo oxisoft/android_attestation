@@ -105,6 +105,7 @@ class _AttestationPageState extends State<AttestationPage> {
         'vendorPatchLevel': r.vendorPatchLevel,
         'bootPatchLevel': r.bootPatchLevel,
         'verifiedBootHash': r.verifiedBootHash,
+        if (r.moduleHash != null) 'moduleHash': r.moduleHash,
         'patchedLast90Days': r.isPatchedSince(
           DateTime.now().subtract(const Duration(days: 90)),
         ),

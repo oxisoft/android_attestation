@@ -202,6 +202,65 @@ class AttestationVerifierTest {
         assertNull(AttestationVerifier.findApplicationId(Der.parse(integer(1))));
     }
 
+    // --- hand-made tag 724 (moduleHash, KeyMint 4.0) ---
+
+    /** [724] EXPLICIT (context, constructed, high tag 724 = 0x85 0x54). */
+    private static byte[] tag724(byte[] inner) {
+        byte[] out = new byte[4 + inner.length];
+        out[0] = (byte) 0xbf;
+        out[1] = (byte) 0x85;
+        out[2] = 0x54;
+        out[3] = (byte) inner.length;
+        System.arraycopy(inner, 0, out, 4, inner.length);
+        return out;
+    }
+
+    private static byte[] v400KeyDescription(byte[] softwareList, byte[] hardwareList) {
+        return seq(tlv(0x02, new byte[] {0x01, (byte) 0x90}), tlv(0x0a, new byte[] {1}),
+                tlv(0x02, new byte[] {0x01, (byte) 0x90}), tlv(0x0a, new byte[] {1}),
+                octets(CHALLENGE), octets(new byte[0]), softwareList, hardwareList);
+    }
+
+    @Test
+    void realChainHasNoModuleHash() throws Exception {
+        // Attestation version 3 predates tag 724.
+        assertFalse(AttestationVerifier.evaluate(googleChain(), CHALLENGE).containsKey("moduleHash"));
+    }
+
+    @Test
+    void moduleHashIsReadFromTheSoftwareList() {
+        Map<String, Object> out = new HashMap<>();
+        AttestationVerifier.parseKeyDescription(
+                Der.parse(v400KeyDescription(seq(tag724(octets(DIGEST))), seq())), CHALLENGE, out);
+        assertEquals(AttestationVerifier.hex(DIGEST), out.get("moduleHash"));
+        assertEquals(true, out.get("challengeMatches"));
+    }
+
+    @Test
+    void moduleHashPrefersTheHardwareList() {
+        byte[] other = new byte[32];
+        Map<String, Object> out = new HashMap<>();
+        AttestationVerifier.parseKeyDescription(
+                Der.parse(v400KeyDescription(seq(tag724(octets(other))), seq(tag724(octets(DIGEST))))),
+                CHALLENGE, out);
+        assertEquals(AttestationVerifier.hex(DIGEST), out.get("moduleHash"));
+    }
+
+    @Test
+    void malformedModuleHashIsAbsentNotAnException() {
+        // [724] holding an INTEGER instead of an OCTET STRING.
+        assertNull(AttestationVerifier.findModuleHash(Der.parse(seq(tag724(integer(1))))));
+        // [724] with nothing inside.
+        assertNull(AttestationVerifier.findModuleHash(Der.parse(seq(tag724(new byte[0])))));
+        // Other tags only, and a primitive element where a list is expected.
+        assertNull(AttestationVerifier.findModuleHash(Der.parse(seq(tlv(0xa1, set(integer(2)))))));
+        assertNull(AttestationVerifier.findModuleHash(Der.parse(integer(1))));
+        Map<String, Object> out = new HashMap<>();
+        AttestationVerifier.parseKeyDescription(
+                Der.parse(v400KeyDescription(seq(tag724(integer(1))), seq())), CHALLENGE, out);
+        assertFalse(out.containsKey("moduleHash"));
+    }
+
     @Test
     void wrongOrMissingChallengeDoesNotMatch() throws Exception {
         assertEquals(false, AttestationVerifier.evaluate(googleChain(), "abd".getBytes()).get("challengeMatches"));

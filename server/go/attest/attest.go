@@ -62,6 +62,7 @@ const (
 	tagApplicationID    = 709
 	tagVendorPatchLevel = 718
 	tagBootPatchLevel   = 719
+	tagModuleHash       = 724
 )
 
 // Options for Verify.
@@ -118,6 +119,13 @@ type Result struct {
 	BootPatchLevel    *int64 `json:"bootPatchLevel,omitempty"`
 
 	ApplicationID *ApplicationID `json:"attestationApplicationId,omitempty"`
+
+	// ModuleHash is tag 724 (KeyMint 4.0, attestation version 400+, Android
+	// 16): lowercase hex SHA-256 over the device's APEX (Mainline) modules and
+	// their versions. Empty on older devices. Like the app id it is read from
+	// the hardware list first, then the software-enforced list, where the
+	// keystore normally writes it.
+	ModuleHash string `json:"moduleHash,omitempty"`
 }
 
 // OK reports whether the chain passed the checks every server needs: valid
@@ -298,7 +306,33 @@ func parseKeyDescription(ext []byte, challenge []byte, r *Result) error {
 			r.ApplicationID = findApplicationID(sw)
 		}
 	}
+	r.ModuleHash = findModuleHash(hw)
+	if r.ModuleHash == "" {
+		if sw, err := children(f[6]); err == nil {
+			r.ModuleHash = findModuleHash(sw)
+		}
+	}
 	return nil
+}
+
+// findModuleHash reads [724] EXPLICIT OCTET STRING as lowercase hex; "" when
+// absent or malformed, never an error (same as the app id).
+func findModuleHash(list []asn1.RawValue) string {
+	for _, item := range list {
+		if item.Class != asn1.ClassContextSpecific || item.Tag != tagModuleHash {
+			continue
+		}
+		inner, err := explicitInner(item)
+		if err != nil {
+			return ""
+		}
+		b, err := asOctets(inner)
+		if err != nil {
+			return ""
+		}
+		return hex.EncodeToString(b)
+	}
+	return ""
 }
 
 // RootOfTrust ::= SEQUENCE { verifiedBootKey OCTET STRING, deviceLocked BOOLEAN,

@@ -168,6 +168,7 @@ class AttestationResult {
     this.vendorPatchLevel,
     this.bootPatchLevel,
     this.verifiedBootHash,
+    this.moduleHash,
     this.attestationVersion,
     this.strongBox = false,
     this.certificateSerials = const <String>[],
@@ -194,6 +195,9 @@ class AttestationResult {
       bootPatchLevel: asInt(m['bootPatchLevel']),
       verifiedBootHash: m['verifiedBootHash'] is String
           ? (m['verifiedBootHash'] as String).toLowerCase()
+          : null,
+      moduleHash: m['moduleHash'] is String
+          ? (m['moduleHash'] as String).toLowerCase()
           : null,
       attestationVersion: asInt(m['attestationVersion']),
       strongBox: m['strongBox'] == true,
@@ -226,6 +230,7 @@ class AttestationResult {
         vendorPatchLevel = null,
         bootPatchLevel = null,
         verifiedBootHash = null,
+        moduleHash = null,
         attestationVersion = null,
         strongBox = false,
         certificateSerials = const <String>[],
@@ -274,6 +279,13 @@ class AttestationResult {
   /// `verifiedBootHash`, attestation version 3+): identifies the exact
   /// booted OS build. Null when not reported.
   final String? verifiedBootHash;
+
+  /// Lower-case hex SHA-256 over the device's APEX (Mainline) modules and
+  /// their versions (KeyMint tag 724, `moduleHash`). Only attestation
+  /// version 400+ (KeyMint 4.0, Android 16) carries it, so it is null on
+  /// older devices. The keystore writes it in the software-enforced list:
+  /// pin it only after checking the chain itself.
+  final String? moduleHash;
 
   /// Attestation format version (KeyMint 100+ / Keymaster 1-4).
   final int? attestationVersion;
@@ -381,7 +393,7 @@ class AttestationResult {
       'boot: ${verifiedBootState.name}, locked: $deviceLocked, '
       'bootKey: $verifiedBootKey, bootHash: $verifiedBootHash, '
       'patch: $osPatchLevel, vendorPatch: $vendorPatchLevel, '
-      'bootPatch: $bootPatchLevel, '
+      'bootPatch: $bootPatchLevel, moduleHash: $moduleHash, '
       'app: ${applicationId?.packages.map((AttestationPackageInfo p) => p.name).join(',')}, '
       'error: $error)';
 

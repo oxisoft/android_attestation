@@ -28,7 +28,10 @@ Requires Go 1.22 or newer. API docs:
 facts, read from the hardware-enforced list only: security levels,
 `DeviceLocked`, `VerifiedBootState`, `VerifiedBootKey`, `VerifiedBootHash`,
 OS/vendor/boot patch levels and the app id (tag 709: package names,
-versions, signing certificate digests).
+versions, signing certificate digests). `ModuleHash` (tag 724, KeyMint 4.0 /
+Android 16: SHA-256 over the APEX modules, empty on older devices) and the
+app id come from the software-enforced list when the hardware list lacks
+them, as the keystore writes them there.
 
 ## Policy
 
