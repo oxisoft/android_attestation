@@ -1,5 +1,9 @@
 ## Unreleased
 
+- `AttestationResult.moduleHash`: the KeyMint 4.0 module hash (tag 724,
+  attestation version 400+, Android 16), a SHA-256 over the APEX (Mainline)
+  modules, as lower-case hex; `null` on older devices. `server/go` reads it
+  too (`Result.ModuleHash`, json `moduleHash`).
 - Repo tooling, no package change: `server/go`, a reference server-side
   verifier in Go (standard library only) for the chain `attest(challenge:)`
   returns, plus the `verifychain` CLI. Tested in CI on the same recorded

@@ -322,10 +322,13 @@ void main() {
         'vendorPatchLevel': 20261005,
         'bootPatchLevel': 20261001,
         'verifiedBootHash': 'ABCDEF01',
+        'moduleHash': 'A1B2C3',
       });
       expect(res.vendorPatchLevel, 20261005);
       expect(res.bootPatchLevel, 20261001);
       expect(res.verifiedBootHash, 'abcdef01');
+      expect(res.moduleHash, 'a1b2c3');
+      expect(res.toString(), contains('moduleHash: a1b2c3'));
       expect(res.toString(), contains('vendorPatch: 20261005'));
       expect(res.toString(), contains('bootHash: abcdef01'));
     });
@@ -335,14 +338,17 @@ void main() {
       expect(absent.vendorPatchLevel, isNull);
       expect(absent.bootPatchLevel, isNull);
       expect(absent.verifiedBootHash, isNull);
+      expect(absent.moduleHash, isNull);
       final AttestationResult wrong = r(<String, Object?>{
         'vendorPatchLevel': '20261005',
         'bootPatchLevel': 2026.1,
         'verifiedBootHash': 42,
+        'moduleHash': <int>[1, 2],
       });
       expect(wrong.vendorPatchLevel, isNull);
       expect(wrong.bootPatchLevel, isNull);
       expect(wrong.verifiedBootHash, isNull);
+      expect(wrong.moduleHash, isNull);
     });
 
     test('are null on an unavailable result', () {
@@ -350,6 +356,7 @@ void main() {
       expect(u.vendorPatchLevel, isNull);
       expect(u.bootPatchLevel, isNull);
       expect(u.verifiedBootHash, isNull);
+      expect(u.moduleHash, isNull);
       expect(u.isPatchedSince(DateTime(2000)), isFalse);
     });
 

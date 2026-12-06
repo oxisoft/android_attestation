@@ -38,6 +38,11 @@ also carries `vendorPatchLevel` (vendor partition: drivers, HALs) and
 `verifiedBootHash`, the digest of the booted OS build. Older Keymaster
 versions leave them `null`.
 
+`moduleHash` (KeyMint 4.0, attestation version 400+, Android 16) is a SHA-256
+over the device's APEX (Mainline) modules and their versions, in lower-case
+hex; `null` on older devices. The keystore writes it in the software-enforced
+list, so trust it only after the chain checks below pass.
+
 ```dart
 // Trustworthy, and OS, vendor and boot images patched in the last 90 days.
 final bool fresh = r.isPatchedSince(
