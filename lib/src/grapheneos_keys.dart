@@ -9,6 +9,14 @@
 /// [AndroidAttestation.isGrapheneOS] via `extraVerifiedBootKeys` until a new
 /// package version ships them.
 const Map<String, String> grapheneOSVerifiedBootKeys = <String, String>{
+  'a9c30aad5ed07dbc8b0b0d2acba0285c511bdc86830ab78d49334fcfd15ad43a':
+      'Pixel 11 Pro Fold',
+  '304c28314919ed32bf0aaccbe20b1c4ab88f5a46b3585ee09825946c8e74ef24':
+      'Pixel 11 Pro XL',
+  '56593d128a1b547b22f325ac8c032cfc14defaaf60d27d5fcf002496a8e80d14':
+      'Pixel 11 Pro',
+  '3d107a0d540a4bc50c2f20835138d00b7e9738ad29b09c95d9a26f18e8a8aeb1':
+      'Pixel 11',
   'd8f879d10419eddc9fcda6280718be763f6bf12299e1f72df3ea8ad8a8eb7f80':
       'Pixel 10a',
   '55a2d44103e56d5ec65496399c417987ba77730e6488fc60ba058d09fc3caee3':
@@ -50,4 +58,4 @@ const Map<String, String> grapheneOSVerifiedBootKeys = <String, String>{
 };
 
 /// Unix timestamp of the `attestation.json` the list above was taken from.
-const int grapheneOSVerifiedBootKeysTimestamp = 1776709772;
+const int grapheneOSVerifiedBootKeysTimestamp = 1796854324;

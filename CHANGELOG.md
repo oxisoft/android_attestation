@@ -1,3 +1,20 @@
+## 0.5.1 (2026-12-29)
+
+- GrapheneOS verified boot keys refreshed from `attestation.json`
+  (timestamp 1796854324, 2026-12-09): Pixel 11, Pixel 11 Pro, Pixel 11 Pro XL
+  and Pixel 11 Pro Fold added (21 -> 25 keys). Until this release
+  `isGrapheneOS()` returned false on those phones. The file is now signed
+  with GrapheneOS's new ECDSA P-521 key, checked against the rotation proof
+  signed by the old pinned ed25519 key (README, "GrapheneOS keys").
+- Google's ML-DSA-87 "PQC Key Attestation CA1" root (2026-10-30) is pinned,
+  so chains of post-quantum keys report `rootTrusted`. Google uses it only
+  for post-quantum keys; the EC key `attest()` creates still chains to the
+  RSA or ECDSA root, so `isGrapheneOS()` is unaffected by it.
+- `server/go` gets the same keys and root, released as `server/go/v0.3.1`
+  (`go get .../server/go/attest@v0.3.1`). Go's crypto/x509 cannot check
+  ML-DSA signatures yet, so a post-quantum chain fails closed there.
+- Example app only: `example/pubspec.lock` refreshed.
+
 ## 0.5.0 (2026-12-06)
 
 - `AttestationResult.moduleHash`: the KeyMint 4.0 module hash (tag 724,
