@@ -11,6 +11,10 @@ var GrapheneOSVerifiedBootKeys = map[string]string{
 	"55a2d44103e56d5ec65496399c417987ba77730e6488fc60ba058d09fc3caee3": "Pixel 10 Pro Fold",
 	"141d7fc32af7958a416f2661b37cf6f27bfb376fb5ce616aeaa27a82c7a04f74": "Pixel 10 Pro XL",
 	"d8f879d10419eddc9fcda6280718be763f6bf12299e1f72df3ea8ad8a8eb7f80": "Pixel 10a",
+	"3d107a0d540a4bc50c2f20835138d00b7e9738ad29b09c95d9a26f18e8a8aeb1": "Pixel 11",
+	"56593d128a1b547b22f325ac8c032cfc14defaaf60d27d5fcf002496a8e80d14": "Pixel 11 Pro",
+	"a9c30aad5ed07dbc8b0b0d2acba0285c511bdc86830ab78d49334fcfd15ad43a": "Pixel 11 Pro Fold",
+	"304c28314919ed32bf0aaccbe20b1c4ab88f5a46b3585ee09825946c8e74ef24": "Pixel 11 Pro XL",
 	"f0a890375d1405e62ebfd87e8d3f475f948ef031bbf9ddd516d5f600a23677e8": "Pixel 6",
 	"439b76524d94c40652ce1bf0d8243773c634d2f99ba3160d8d02aa5e29ff925c": "Pixel 6 Pro",
 	"08c860350a9600692d10c8512f7b8e80707757468e8fbfeea2a870c0a83d6031": "Pixel 6a",
@@ -31,4 +35,4 @@ var GrapheneOSVerifiedBootKeys = map[string]string{
 
 // GrapheneOSVerifiedBootKeysTimestamp is the Unix time of the attestation.json
 // the list was taken from.
-const GrapheneOSVerifiedBootKeysTimestamp = 1776709772
+const GrapheneOSVerifiedBootKeysTimestamp = 1796854324

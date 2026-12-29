@@ -128,14 +128,27 @@ dart run tool/check_google_roots.dart      # exit 0 match, 1 drift, 2 error
 
 To refresh the list, verify the signature first. The signing key below is
 the GrapheneOS key pinned here; do not take it from the same server as the
-file:
+file. GrapheneOS moved from an ed25519 to an ECDSA P-521 key in December
+2026; the new key is the one pinned below:
 
 ```sh
 curl -sO https://grapheneos.org/attestation.json
 curl -sO https://grapheneos.org/attestation.json.sig
-echo 'contact@grapheneos.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIUg/m5CoP83b0rfSCzYSVA4cw4ir49io5GPoxbgxdJE' > allowed_signers
+echo 'contact@grapheneos.org ecdsa-sha2-nistp521 AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBAAFnz739xXfxQWo8zmkThz7ZTDoVm+tVR+6CVzeB1Z4WyFNgShqgOyOejb+UqXvfs8XgCteyy3qVKRxeMY4MCMhrgHKm9da+uK5dw6Vvdu8jgTIObdwYHs2oc1+RWnzIKsg+XlCGdIHwkJ4jIvUWXyFd/oFDtxRbbUSVTCyg1QtcQyhkw==' > allowed_signers
 ssh-keygen -Y verify -f allowed_signers -I contact@grapheneos.org \
   -n "attestation keys" -s attestation.json.sig < attestation.json
+```
+
+The P-521 key was checked against the old pinned ed25519 key, which signed
+the new `allowed_signers` as a rotation proof. Repeat that check on any
+future rotation before trusting a new key:
+
+```sh
+curl -sO https://grapheneos.org/allowed_signers
+curl -sO https://grapheneos.org/allowed_signers.ed25519.sig
+echo 'contact@grapheneos.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIUg/m5CoP83b0rfSCzYSVA4cw4ir49io5GPoxbgxdJE' > allowed_signers.ed25519
+ssh-keygen -Y verify -f allowed_signers.ed25519 -I contact@grapheneos.org \
+  -n "allowed signers" -s allowed_signers.ed25519.sig < allowed_signers
 ```
 
 Then update the keys, device names (from the
@@ -198,7 +211,7 @@ challenge:
 A tested reference for step 3 lives in this repo (not in the pub.dev
 package): [`server/go`](server/go), Go standard library only. It does the
 first three checks, and `Check` applies your policy to the rest
-(`go get github.com/oxisoft/android_attestation/server/go/attest@v0.3.0`):
+(`go get github.com/oxisoft/android_attestation/server/go/attest@v0.3.1`):
 
 ```go
 import "github.com/oxisoft/android_attestation/server/go/attest"
