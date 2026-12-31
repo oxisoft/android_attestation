@@ -2,7 +2,12 @@
 
 ## tool/fixtures/google_roots_*.json
 
-Hand-made inputs for `tool/check_google_roots.dart --self-test`.
+Inputs for the fixture self-test of `tool/check_google_roots.dart` in
+`keys-drift.yml`, built from https://android.googleapis.com/attestation/root:
+`match` = the published roots (must equal the pinned set), `extra` = those plus
+a root that is not pinned, `missing` = without the newest pinned root. When a
+root is pinned or dropped, rebuild all three in the same change, or the
+self-test fails before the live check runs.
 
 ## android/src/test/resources (JVM unit tests of the Java side)
 
