@@ -616,8 +616,9 @@ class AttestationResult {
           ? <String>['$what patch level missing']
           : const <String>[];
     }
-    if (have < want)
+    if (have < want) {
       return <String>['$what patch level $have older than $want'];
+    }
     return const <String>[];
   }
 
