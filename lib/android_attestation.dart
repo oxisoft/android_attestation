@@ -150,6 +150,138 @@ class AttestationApplicationId {
       'AttestationApplicationId(packages: $packages, digests: $signatureDigests)';
 }
 
+/// What a caller accepts on top of [AttestationResult.isTrustworthy], checked
+/// in one call by [AttestationResult.violations] or
+/// [AttestationResult.satisfies].
+///
+/// Same rules and defaults as the Go reference verifier's `attest.Policy`
+/// (`server/go`): the default policy only asks for a trustworthy, unrevoked
+/// chain; every non-default field adds a check. One difference: the Dart
+/// result is never accepted from a software keystore
+/// ([AttestationResult.isTrustworthy] requires the TEE or StrongBox), so
+/// [minSecurityLevel] can only raise the
+/// bar to StrongBox.
+///
+/// ```dart
+/// const AttestationPolicy policy = AttestationPolicy(
+///   requireLocked: true,
+///   allowedBootStates: {VerifiedBootState.verified},
+///   packageName: 'com.example.app',
+///   signingCertSha256: {'AB:CD:...'},
+/// );
+/// final List<String> why = result.violations(policy); // empty = accepted
+/// ```
+@immutable
+class AttestationPolicy {
+  /// Creates a policy; every argument left out adds no check.
+  const AttestationPolicy({
+    this.minSecurityLevel = SecurityLevel.trustedEnvironment,
+    this.requireLocked = false,
+    this.allowedBootStates = const <VerifiedBootState>{},
+    this.allowedVerifiedBootKeys = const <String>{},
+    this.packageName,
+    this.signingCertSha256 = const <String>{},
+    this.minOsPatch,
+    this.minVendorPatch,
+    this.minBootPatch,
+    this.requireVendorAndBootPatch = false,
+    this.revokedSerials = const <String>{},
+  });
+
+  /// Accepts an official GrapheneOS release on a locked device: TEE or
+  /// StrongBox, bootloader locked, boot state self-signed and a verified boot
+  /// key from [grapheneOSVerifiedBootKeys] or [extraKeys] (keys of devices
+  /// newer than this copy). Same as Go `GrapheneOSPolicy()` and as
+  /// [AttestationResult.isGrapheneOS]; use [copyWith] to add an app id,
+  /// patch cutoffs or revoked serials.
+  factory AttestationPolicy.grapheneOS({
+    Iterable<String> extraKeys = const <String>[],
+  }) =>
+      AttestationPolicy(
+        requireLocked: true,
+        allowedBootStates: const <VerifiedBootState>{
+          VerifiedBootState.selfSigned
+        },
+        allowedVerifiedBootKeys: Set<String>.unmodifiable(<String>{
+          ...(grapheneOSVerifiedBootKeys.keys.toList()..sort()),
+          ...extraKeys.map((String k) => k.toLowerCase()),
+        }),
+      );
+
+  /// Lowest accepted attestation security level. Anything below the TEE is
+  /// rejected anyway; set [SecurityLevel.strongBox] to require StrongBox.
+  final SecurityLevel minSecurityLevel;
+
+  /// Rejects an unlocked bootloader.
+  final bool requireLocked;
+
+  /// Accepted verified boot states. Empty = any.
+  final Set<VerifiedBootState> allowedBootStates;
+
+  /// Accepted verified boot keys (SHA-256 hex, any case, colons and spaces
+  /// allowed). Empty = any.
+  final Set<String> allowedVerifiedBootKeys;
+
+  /// When set, must be one of the attested app id packages; together with
+  /// [signingCertSha256] this is [AttestationApplicationId.matches].
+  final String? packageName;
+
+  /// When [packageName] or this is set, every signing certificate digest of
+  /// the app must be in this set (hex as printed by `keytool` is fine).
+  final Set<String> signingCertSha256;
+
+  /// OS patch level cutoff; only year and month count. A missing OS patch
+  /// level fails it. Null = no check.
+  final DateTime? minOsPatch;
+
+  /// Vendor patch level cutoff (year and month). A missing vendor level is
+  /// skipped unless [requireVendorAndBootPatch]. Null = no check.
+  final DateTime? minVendorPatch;
+
+  /// Boot (kernel) patch level cutoff (year and month). A missing boot level
+  /// is skipped unless [requireVendorAndBootPatch]. Null = no check.
+  final DateTime? minBootPatch;
+
+  /// Counts a missing vendor or boot patch level as a violation of
+  /// [minVendorPatch] / [minBootPatch].
+  final bool requireVendorAndBootPatch;
+
+  /// Revoked certificate serials (hex, any case, leading zeros ignored), e.g.
+  /// from [AndroidAttestation.fetchRevokedSerials]. A chain containing one
+  /// is rejected.
+  final Set<String> revokedSerials;
+
+  /// A copy with the given fields replaced.
+  AttestationPolicy copyWith({
+    SecurityLevel? minSecurityLevel,
+    bool? requireLocked,
+    Set<VerifiedBootState>? allowedBootStates,
+    Set<String>? allowedVerifiedBootKeys,
+    String? packageName,
+    Set<String>? signingCertSha256,
+    DateTime? minOsPatch,
+    DateTime? minVendorPatch,
+    DateTime? minBootPatch,
+    bool? requireVendorAndBootPatch,
+    Set<String>? revokedSerials,
+  }) =>
+      AttestationPolicy(
+        minSecurityLevel: minSecurityLevel ?? this.minSecurityLevel,
+        requireLocked: requireLocked ?? this.requireLocked,
+        allowedBootStates: allowedBootStates ?? this.allowedBootStates,
+        allowedVerifiedBootKeys:
+            allowedVerifiedBootKeys ?? this.allowedVerifiedBootKeys,
+        packageName: packageName ?? this.packageName,
+        signingCertSha256: signingCertSha256 ?? this.signingCertSha256,
+        minOsPatch: minOsPatch ?? this.minOsPatch,
+        minVendorPatch: minVendorPatch ?? this.minVendorPatch,
+        minBootPatch: minBootPatch ?? this.minBootPatch,
+        requireVendorAndBootPatch:
+            requireVendorAndBootPatch ?? this.requireVendorAndBootPatch,
+        revokedSerials: revokedSerials ?? this.revokedSerials,
+      );
+}
+
 /// Facts read from one attestation. Nothing here is a verdict on its own;
 /// check [isTrustworthy] before relying on any OS field.
 @immutable
@@ -384,6 +516,141 @@ class AttestationResult {
     return grapheneOSVerifiedBootKeys.containsKey(key) ||
         extraKeys.map((String k) => k.toLowerCase()).contains(key);
   }
+
+  /// Every rule of [policy] this result breaks, human-readable, in a fixed
+  /// order; empty means accepted. The [isTrustworthy] reasons (error, chain
+  /// signatures, Google root, challenge, hardware-backed key) and revoked
+  /// serials come first, so the list alone is a complete verdict. Texts match
+  /// the Go reference verifier's `Result.Check` (`server/go`) where the rule
+  /// is the same, so app, Dart server and Go server log the same reasons.
+  List<String> violations(AttestationPolicy policy) {
+    final List<String> v = <String>[];
+    if (error != null) v.add('attestation failed: $error');
+    if (!chainValid) v.add('certificate chain signatures invalid');
+    if (!rootTrusted) v.add('root key is not a Google attestation root');
+    if (!challengeMatches) v.add('challenge does not match');
+    if (policy.revokedSerials.isNotEmpty) {
+      final Set<String> revoked =
+          policy.revokedSerials.map(_normalizeSerial).toSet();
+      final List<String> hits = certificateSerials
+          .map(_normalizeSerial)
+          .where(revoked.contains)
+          .toList();
+      if (hits.isNotEmpty) {
+        v.add('revoked certificate serial ${hits.join(', ')}');
+      }
+    }
+
+    final SecurityLevel min = policy.minSecurityLevel == SecurityLevel.strongBox
+        ? SecurityLevel.strongBox
+        : SecurityLevel.trustedEnvironment;
+    if (_levelRank(attestationSecurityLevel) < _levelRank(min)) {
+      v.add('security level ${_levelName(attestationSecurityLevel)} '
+          'below ${_levelName(min)}');
+    }
+    if (policy.requireLocked && !deviceLocked) v.add('bootloader not locked');
+    if (policy.allowedBootStates.isNotEmpty &&
+        !policy.allowedBootStates.contains(verifiedBootState)) {
+      if (verifiedBootState == VerifiedBootState.unknown) {
+        v.add('verified boot state missing');
+      } else {
+        v.add('verified boot state ${_bootStateName(verifiedBootState)} not in '
+            '[${policy.allowedBootStates.map(_bootStateName).join(', ')}]');
+      }
+    }
+    if (policy.allowedVerifiedBootKeys.isNotEmpty) {
+      final String key = _normalizeHex(verifiedBootKey ?? '');
+      final bool ok = key.isNotEmpty &&
+          policy.allowedVerifiedBootKeys
+              .any((String k) => _normalizeHex(k) == key);
+      if (!ok) {
+        v.add('verified boot key ${key.isEmpty ? '(none)' : key} not allowed');
+      }
+    }
+
+    if (policy.packageName != null || policy.signingCertSha256.isNotEmpty) {
+      v.addAll(_appViolations(policy));
+    }
+
+    v.addAll(_patchViolation('OS', osPatchLevel, policy.minOsPatch, true));
+    v.addAll(_patchViolation('vendor', vendorPatchLevel, policy.minVendorPatch,
+        policy.requireVendorAndBootPatch));
+    v.addAll(_patchViolation('boot', bootPatchLevel, policy.minBootPatch,
+        policy.requireVendorAndBootPatch));
+    return v;
+  }
+
+  /// Whether [violations] of [policy] is empty.
+  bool satisfies(AttestationPolicy policy) => violations(policy).isEmpty;
+
+  List<String> _appViolations(AttestationPolicy p) {
+    final AttestationApplicationId? app = applicationId;
+    if (app == null) return <String>['attested application id missing'];
+    final List<String> v = <String>[];
+    final String? name = p.packageName;
+    if (name != null &&
+        !app.packages.any((AttestationPackageInfo x) => x.name == name)) {
+      final String got =
+          app.packages.map((AttestationPackageInfo x) => x.name).join(', ');
+      v.add('package $name not attested (got ${got.isEmpty ? '(none)' : got})');
+    }
+    if (app.signatureDigests.isEmpty) {
+      return v..add('no signing certificate digest attested');
+    }
+    final Set<String> allowed = p.signingCertSha256.map(_normalizeHex).toSet();
+    for (final String d in app.signatureDigests) {
+      if (!allowed.contains(_normalizeHex(d))) {
+        v.add('signing certificate $d not allowed');
+      }
+    }
+    return v;
+  }
+
+  static List<String> _patchViolation(
+      String what, int? got, DateTime? cutoff, bool required) {
+    if (cutoff == null) return const <String>[];
+    final int want = cutoff.year * 100 + cutoff.month;
+    final int? have = _yearMonth(got);
+    if (have == null) {
+      return required
+          ? <String>['$what patch level missing']
+          : const <String>[];
+    }
+    if (have < want) {
+      return <String>['$what patch level $have older than $want'];
+    }
+    return const <String>[];
+  }
+
+  static String _normalizeHex(String s) =>
+      s.trim().replaceAll(':', '').replaceAll(' ', '').toLowerCase();
+
+  static String _normalizeSerial(String s) {
+    final String t = s.trim().toLowerCase().replaceFirst(RegExp('^0+'), '');
+    return t.isEmpty ? '0' : t;
+  }
+
+  static int _levelRank(SecurityLevel l) => switch (l) {
+        SecurityLevel.software => 0,
+        SecurityLevel.trustedEnvironment => 1,
+        SecurityLevel.strongBox => 2,
+        SecurityLevel.unknown => -1,
+      };
+
+  static String _levelName(SecurityLevel l) => switch (l) {
+        SecurityLevel.software => 'Software',
+        SecurityLevel.trustedEnvironment => 'TrustedEnvironment',
+        SecurityLevel.strongBox => 'StrongBox',
+        SecurityLevel.unknown => 'unknown',
+      };
+
+  static String _bootStateName(VerifiedBootState s) => switch (s) {
+        VerifiedBootState.verified => 'Verified',
+        VerifiedBootState.selfSigned => 'SelfSigned',
+        VerifiedBootState.unverified => 'Unverified',
+        VerifiedBootState.failed => 'Failed',
+        VerifiedBootState.unknown => 'unknown',
+      };
 
   @override
   String toString() => 'AttestationResult(trustworthy: $isTrustworthy, '

@@ -419,4 +419,217 @@ void main() {
           isFalse);
     });
   });
+
+  group('AttestationResult.violations (parity with server/go Policy)', () {
+    // The facts of the recorded Google chain server/go policy_test.go uses:
+    // TEE, unlocked, Unverified, all-zero boot key, patch levels 201907,
+    // app id "android" + more, one signer.
+    const String signer =
+        '301aa3cb081134501c45f1422abc66c24224fd5ded5fdc8f17e697176fd866aa';
+    final String zeroKey = '0' * 64;
+    Map<String, Object?> google() => <String, Object?>{
+          ..._report(level: 1, bootState: 2, locked: false, bootKey: zeroKey),
+          'osPatchLevel': 201907,
+          'vendorPatchLevel': 20190705,
+          'bootPatchLevel': 20190705,
+          'attestationApplicationId': <String, Object?>{
+            'packages': <Object?>[
+              <String, Object?>{'name': 'android', 'version': 29},
+              <String, Object?>{'name': 'com.android.shell', 'version': 29},
+            ],
+            'signatureDigests': <Object?>[signer],
+          },
+        };
+    AttestationResult g(
+            [Map<String, Object?> Function(Map<String, Object?>)? f]) =>
+        AttestationResult.fromMap(f == null ? google() : f(google()));
+
+    test('default policy accepts a trustworthy result', () {
+      expect(g().violations(const AttestationPolicy()), isEmpty);
+      expect(g().satisfies(const AttestationPolicy()), isTrue);
+    });
+
+    test('Google chain fails the GrapheneOS preset with the Go reasons', () {
+      expect(g().violations(AttestationPolicy.grapheneOS()), <String>[
+        'bootloader not locked',
+        'verified boot state Unverified not in [SelfSigned]',
+        'verified boot key $zeroKey not allowed',
+      ]);
+      expect(g().satisfies(AttestationPolicy.grapheneOS()), isFalse);
+    });
+
+    test('permissive policy passes', () {
+      final AttestationPolicy p = AttestationPolicy(
+        allowedBootStates: const <VerifiedBootState>{
+          VerifiedBootState.verified,
+          VerifiedBootState.unverified,
+        },
+        allowedVerifiedBootKeys: <String>{'${'00:' * 31}00'},
+        packageName: 'android',
+        signingCertSha256: <String>{signer.toUpperCase()},
+        minOsPatch: DateTime(2019, 7),
+        minVendorPatch: DateTime(2019, 7, 1),
+        minBootPatch: DateTime(2019),
+        requireVendorAndBootPatch: true,
+      );
+      expect(g().violations(p), isEmpty);
+    });
+
+    test('security level', () {
+      expect(
+          g().violations(const AttestationPolicy(
+              minSecurityLevel: SecurityLevel.strongBox)),
+          <String>['security level TrustedEnvironment below StrongBox']);
+      expect(
+          g((Map<String, Object?> m) => m..['attestationSecurityLevel'] = 2)
+              .violations(const AttestationPolicy(
+                  minSecurityLevel: SecurityLevel.strongBox)),
+          isEmpty);
+      // Software never passes (isTrustworthy), whatever the policy asks.
+      expect(
+          g((Map<String, Object?> m) => m..['attestationSecurityLevel'] = 0)
+              .violations(const AttestationPolicy(
+                  minSecurityLevel: SecurityLevel.software)),
+          <String>['security level Software below TrustedEnvironment']);
+    });
+
+    test('patch cutoffs (case table of policy_test.go)', () {
+      final Map<AttestationPolicy, List<String>> cases =
+          <AttestationPolicy, List<String>>{
+        AttestationPolicy(minOsPatch: DateTime(2019, 6)): <String>[],
+        AttestationPolicy(minOsPatch: DateTime(2019, 7)): <String>[],
+        AttestationPolicy(minOsPatch: DateTime(2019, 7, 31)): <String>[],
+        AttestationPolicy(minOsPatch: DateTime(2019, 8)): <String>[
+          'OS patch level 201907 older than 201908'
+        ],
+        AttestationPolicy(minVendorPatch: DateTime(2020)): <String>[
+          'vendor patch level 201907 older than 202001'
+        ],
+        AttestationPolicy(minBootPatch: DateTime(2025, 12)): <String>[
+          'boot patch level 201907 older than 202512'
+        ],
+      };
+      cases.forEach((AttestationPolicy p, List<String> want) {
+        expect(g().violations(p), want);
+      });
+    });
+
+    test('missing patch levels', () {
+      final AttestationResult r = g((Map<String, Object?> m) => m
+        ..remove('osPatchLevel')
+        ..remove('vendorPatchLevel')
+        ..remove('bootPatchLevel'));
+      final AttestationPolicy p = AttestationPolicy(
+        minOsPatch: DateTime(2019, 7),
+        minVendorPatch: DateTime(2019, 7),
+        minBootPatch: DateTime(2019, 7),
+      );
+      expect(r.violations(p), <String>['OS patch level missing']);
+      expect(
+          r.violations(p.copyWith(requireVendorAndBootPatch: true)), <String>[
+        'OS patch level missing',
+        'vendor patch level missing',
+        'boot patch level missing',
+      ]);
+    });
+
+    test('app id mismatch', () {
+      final List<String> v = g().violations(AttestationPolicy(
+        packageName: 'com.example.app',
+        signingCertSha256: <String>{'ab' * 32},
+      ));
+      expect(v, <String>[
+        'package com.example.app not attested (got android, com.android.shell)',
+        'signing certificate $signer not allowed',
+      ]);
+      expect(g().violations(const AttestationPolicy(packageName: 'android')),
+          <String>['signing certificate $signer not allowed']);
+      expect(
+          g((Map<String, Object?> m) => m..remove('attestationApplicationId'))
+              .violations(const AttestationPolicy(packageName: 'android')),
+          <String>['attested application id missing']);
+      expect(
+          g((Map<String, Object?> m) => m
+            ..['attestationApplicationId'] = <String, Object?>{
+              'packages': <Object?>[
+                <String, Object?>{'name': 'android', 'version': 1}
+              ],
+              'signatureDigests': <Object?>[],
+            }).violations(const AttestationPolicy(packageName: 'android')),
+          <String>['no signing certificate digest attested']);
+    });
+
+    test('trustworthiness reasons and revocation always come first', () {
+      final AttestationResult r = g((Map<String, Object?> m) => m
+        ..['challengeMatches'] = false
+        ..['certificateSerials'] = <String>['0001', 'abc']);
+      expect(
+          r.violations(const AttestationPolicy(
+              revokedSerials: <String>{'1'}, requireLocked: true)),
+          <String>[
+            'challenge does not match',
+            'revoked certificate serial 1',
+            'bootloader not locked',
+          ]);
+      expect(
+          AttestationResult.fromMap(
+                  _report(chainValid: false, rootTrusted: false, error: 'boom'))
+              .violations(const AttestationPolicy()),
+          <String>[
+            'attestation failed: boom',
+            'certificate chain signatures invalid',
+            'root key is not a Google attestation root',
+          ]);
+      expect(
+          const AttestationResult.unavailable('not Android')
+              .satisfies(const AttestationPolicy()),
+          isFalse);
+    });
+
+    test('boot state missing and boot key missing', () {
+      final AttestationResult r = g((Map<String, Object?> m) => m
+        ..remove('verifiedBootState')
+        ..remove('verifiedBootKey'));
+      expect(
+          r.violations(AttestationPolicy(
+            allowedBootStates: const <VerifiedBootState>{
+              VerifiedBootState.verified
+            },
+            allowedVerifiedBootKeys: <String>{zeroKey},
+          )),
+          <String>[
+            'verified boot state missing',
+            'verified boot key (none) not allowed',
+          ]);
+    });
+
+    test('GrapheneOS preset agrees with isGrapheneOS', () {
+      final AttestationResult r = AttestationResult.fromMap(_report());
+      expect(r.violations(AttestationPolicy.grapheneOS()), isEmpty);
+      expect(r.isGrapheneOS(), isTrue);
+      final AttestationResult unknown =
+          AttestationResult.fromMap(_report(bootKey: 'ab' * 32));
+      expect(unknown.satisfies(AttestationPolicy.grapheneOS()), isFalse);
+      expect(
+          unknown.satisfies(
+              AttestationPolicy.grapheneOS(extraKeys: <String>['AB' * 32])),
+          isTrue);
+      expect(
+          r.violations(AttestationPolicy.grapheneOS()
+              .copyWith(revokedSerials: <String>{'ABC'})),
+          <String>['revoked certificate serial abc']);
+      expect(r.isGrapheneOS(revokedSerials: <String>{'abc'}), isFalse);
+      expect(
+          AttestationResult.fromMap(_report(level: 0))
+              .violations(AttestationPolicy.grapheneOS()),
+          <String>['security level Software below TrustedEnvironment']);
+    });
+
+    test('GrapheneOS preset key set is unmodifiable and complete', () {
+      final AttestationPolicy p = AttestationPolicy.grapheneOS();
+      expect(p.allowedVerifiedBootKeys,
+          containsAll(grapheneOSVerifiedBootKeys.keys));
+      expect(() => p.allowedVerifiedBootKeys.add('x'), throwsUnsupportedError);
+    });
+  });
 }

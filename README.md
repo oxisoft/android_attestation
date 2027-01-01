@@ -106,6 +106,38 @@ The OS keystore, not the secure hardware, fills in this field, so it is only
 as honest as the booted OS: rely on it together with a locked bootloader and
 a verified (or known self-signed) boot state.
 
+## Policy check
+
+Instead of combining `isTrustworthy`, `isOwnApp`, `isPatchedSince` and
+`isGrapheneOS` by hand, describe what you accept once and get every broken
+rule back as readable text:
+
+```dart
+final AttestationPolicy policy = AttestationPolicy(
+  requireLocked: true,
+  allowedBootStates: {VerifiedBootState.verified},
+  packageName: 'com.example.app',
+  signingCertSha256: {'AB:CD:...'},
+  minOsPatch: DateTime.now().subtract(const Duration(days: 90)),
+  revokedSerials: await AndroidAttestation.fetchRevokedSerials(),
+);
+final List<String> why = r.violations(policy);
+if (why.isNotEmpty) log('attestation rejected: ${why.join('; ')}');
+// or simply: r.satisfies(policy)
+```
+
+The list always starts with the `isTrustworthy` reasons (error, chain
+signatures, Google root, challenge, software key) and revoked serials, so an
+empty list is a complete verdict. Every policy field left out adds no check.
+`AttestationPolicy.grapheneOS(extraKeys: ...)` is the preset behind
+`isGrapheneOS()`; add an app id or patch cutoffs with `copyWith`.
+
+Rules, defaults and texts are the same as `Result.Check(attest.Policy)` in the
+Go verifier (`server/go`, see "Verify on your server"), so the app, a Dart
+server and a Go server report a rejected chain in the same words. The one
+difference: the Dart side never accepts a software keystore, so
+`minSecurityLevel` can only raise the bar to StrongBox.
+
 ## GrapheneOS keys
 
 The bundled list (`lib/src/grapheneos_keys.dart`) is checked against
