@@ -1,3 +1,14 @@
+## Unreleased
+
+- `AttestationPolicy` and `AttestationResult.violations(policy)` /
+  `satisfies(policy)`: one call checks security level, locked bootloader,
+  boot states, verified boot keys, app id (package + signing certificates),
+  OS/vendor/boot patch cutoffs and revoked serials, and returns every broken
+  rule as readable text (empty = accepted). Same rules and wording as
+  `Result.Check(attest.Policy)` in `server/go`. `AttestationPolicy.grapheneOS()`
+  is the preset behind `isGrapheneOS()`. The existing single checks are
+  unchanged.
+
 ## 0.5.1 (2026-12-29)
 
 - GrapheneOS verified boot keys refreshed from `attestation.json`
