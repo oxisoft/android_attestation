@@ -1,4 +1,4 @@
-## Unreleased
+## 0.6.0 (2027-01-02)
 
 - `AttestationPolicy` and `AttestationResult.violations(policy)` /
   `satisfies(policy)`: one call checks security level, locked bootloader,
